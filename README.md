@@ -56,15 +56,24 @@ sequence. The video is silent — mux your own music track in any editor.
 
 ## Graphics
 
-- Dusk sky shader with **drifting FBM clouds**, sun disc + glow, and a
-  **lens-flare sun** that fades when occluded by geometry.
-- **Hazy mountain ridges + distant city skyline** on the horizon for depth.
+- Dusk sky shader with **drifting FBM clouds**, sun disc + glow, a pale **moon**
+  with halo opposite the sun, and a **lens-flare sun** that fades when occluded
+  by geometry.
+- **Living background city**: ~55 buildings with procedural facades (office /
+  residential / glass variants) whose **lit windows glow at dusk** through the
+  bloom pass — setback towers, rooftop antennas and AC units, a landmark TV
+  tower, and **blinking aircraft warning lights** on the tallest structures.
+- **Industrial mid-ground** outside the perimeter: warehouses, silo clusters
+  and rusted chimney stacks with **drifting smoke**, plus an **elevated
+  highway** with flowing headlights/taillights, visible over the compound wall.
+- **Hazy mountain ridges** on the horizon, **circling birds**, and an outer
+  ground plane so the world reads as continuous from the rooftops.
 - **MSAA** (4× on High) inside the post-processing composer, **UnrealBloom**,
   ACES tone mapping, and a **cinematic grade pass**: contrast S-curve,
   saturation lift, teal-orange split toning, vignette and animated film grain.
 - ~30 procedural canvas textures: asphalt, concrete, brick, floor tile,
   diamond plate, chain-link (alpha), rusted metal, wood planks, tarps,
-  camouflage (4 palettes), gunmetal wear, signage and more.
+  camouflage (4 palettes), gunmetal wear, building facades, signage and more.
 - Quality presets: **High** (MSAA + bloom + 2048 shadows + district lights),
   **Medium** (bloom, no MSAA), **Low** (performance).
 

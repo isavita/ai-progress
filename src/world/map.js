@@ -848,6 +848,14 @@ class MapBuilder {
     this.cylinder(cx + 2, h - 2.2, cz, 0.03, 2.6, 'steel', { collider: false, segments: 5 });
     this.block(cx + 2, cz, 0.5, 0.4, h - 3.4, h - 2.9, 'metalDark', { surface: 'metal' });
     this.wallSign(cx - half + 0.28, 2.2, cz + 1.85, 0, 0.8, 0.8, 'DANGER|OVERHEAD LOAD|#e8b41c|#1d1d1f');
+    // aircraft warning light on the beam
+    const warnMat = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2200, emissiveIntensity: 3 });
+    const warn = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), warnMat);
+    warn.position.set(cx - half, h + 0.8, cz);
+    this.group.add(warn);
+    this.animated.push((t) => {
+      warnMat.emissiveIntensity = Math.sin(t * 2.2) > 0.55 ? 3.5 : 0.15;
+    });
   }
 
   guardBooth(cx, cz, label = null) {

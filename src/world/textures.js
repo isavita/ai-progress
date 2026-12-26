@@ -214,26 +214,39 @@ const PAINTERS = {
   },
 
   sandbag(ctx, size, rng) {
-    ctx.fillStyle = '#8a7a56';
+    ctx.fillStyle = '#7a6c4c';
     ctx.fillRect(0, 0, size, size);
-    const rows = 4, cols = 3;
+    const rows = 6, cols = 4;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const w = size / cols, h = size / rows;
         const x = c * w + (r % 2 ? w * 0.5 : 0) - w * 0.25;
         const y = r * h;
-        const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 2, x + w / 2, y + h / 2, w * 0.7);
-        g.addColorStop(0, `rgba(${150 + rng() * 30},${135 + rng() * 25},${95 + rng() * 20},1)`);
-        g.addColorStop(1, 'rgba(90,78,52,1)');
+        // individual bag: rounded body with a pinched seam
+        const g = ctx.createRadialGradient(x + w / 2, y + h * 0.42, 2, x + w / 2, y + h / 2, w * 0.62);
+        const tone = 128 + rng() * 26;
+        g.addColorStop(0, `rgba(${tone + 18},${tone + 4},${tone * 0.72},1)`);
+        g.addColorStop(0.75, `rgba(${tone - 18},${tone - 26},${tone * 0.55},1)`);
+        g.addColorStop(1, 'rgba(72,62,42,1)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.ellipse(x + w / 2, y + h / 2, w * 0.52, h * 0.46, 0, 0, 7);
+        ctx.ellipse(x + w / 2, y + h / 2, w * 0.47, h * 0.42, 0, 0, 7);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(60,50,32,0.5)';
+        // seam shadow between bags
+        ctx.strokeStyle = 'rgba(48,40,26,0.65)';
+        ctx.lineWidth = 1.6;
         ctx.stroke();
+        // burlap weave hint
+        ctx.strokeStyle = 'rgba(60,50,32,0.18)';
+        ctx.lineWidth = 0.7;
+        for (let i = 1; i < 4; i++) {
+          ctx.beginPath();
+          ctx.ellipse(x + w / 2, y + h / 2, w * 0.47 * (i / 4), h * 0.42 * (i / 4), 0, 0, 7);
+          ctx.stroke();
+        }
       }
     }
-    noiseOverlay(ctx, size, rng, { count: 3000, alpha: 0.07, light: false });
+    noiseOverlay(ctx, size, rng, { count: 3500, alpha: 0.07, light: false });
   },
 
   roof(ctx, size, rng) {
@@ -752,6 +765,77 @@ const PAINTERS = {
     ctx.lineWidth = size * 0.03;
     ctx.strokeRect(size * 0.1, size * 0.1, size * 0.8, size * 0.8);
   },
+
+  /**
+   * Distant-building facade with a window grid; some windows are lit warm.
+   * Used as both map and emissiveMap so lit windows glow at dusk.
+   * variant: 'office' | 'residential' | 'glass'
+   */
+  facade(ctx, size, rng, variant = 'office') {
+    const schemes = {
+      office: { wall: '#2b313d', frame: '#1c212b', lit: '#ffd9a0', dark: '#151c28', cols: 6, rows: 8, litChance: 0.38 },
+      residential: { wall: '#3a322e', frame: '#241e1c', lit: '#ffc890', dark: '#131a26', cols: 5, rows: 6, litChance: 0.5 },
+      glass: { wall: '#1b2634', frame: '#0e1622', lit: '#a8d0ec', dark: '#0c141f', cols: 8, rows: 10, litChance: 0.3, ribbon: true },
+    };
+    const s = schemes[variant] || schemes.office;
+    ctx.fillStyle = s.wall;
+    ctx.fillRect(0, 0, size, size);
+    // floor slabs / vertical piers for depth
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    const cw = size / s.cols, ch = size / s.rows;
+    for (let r = 0; r <= s.rows; r++) ctx.fillRect(0, r * ch - 1, size, 2);
+    if (!s.ribbon) {
+      for (let c = 0; c <= s.cols; c++) ctx.fillRect(c * cw - 1, 0, 2, size);
+    }
+    for (let r = 0; r < s.rows; r++) {
+      for (let c = 0; c < s.cols; c++) {
+        const x = c * cw, y = r * ch;
+        if (s.ribbon) {
+          // continuous ribbon window per floor with mullions
+          const lit = rng() < s.litChance;
+          const g = ctx.createLinearGradient(0, y, 0, y + ch);
+          if (lit) {
+            g.addColorStop(0, s.lit);
+            g.addColorStop(1, 'rgba(255,190,120,0.55)');
+          } else {
+            g.addColorStop(0, '#2c3e55');
+            g.addColorStop(0.5, s.dark);
+            g.addColorStop(1, '#1a2736');
+          }
+          ctx.fillStyle = g;
+          ctx.fillRect(x + 2, y + ch * 0.22, cw - 4, ch * 0.56);
+          ctx.fillStyle = s.frame;
+          ctx.fillRect(x + cw * 0.5 - 1, y + ch * 0.22, 2, ch * 0.56);
+        } else {
+          const wx = x + cw * 0.18, wy = y + ch * 0.2;
+          const ww = cw * 0.64, wh = ch * 0.6;
+          const lit = rng() < s.litChance;
+          if (lit) {
+            const g = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 1, wx + ww / 2, wy + wh / 2, ww);
+            g.addColorStop(0, s.lit);
+            g.addColorStop(1, 'rgba(255,180,100,0.45)');
+            ctx.fillStyle = g;
+          } else {
+            const g = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+            g.addColorStop(0, '#31445c');
+            g.addColorStop(0.4, s.dark);
+            g.addColorStop(1, '#0e1420');
+            ctx.fillStyle = g;
+          }
+          ctx.fillRect(wx, wy, ww, wh);
+          ctx.strokeStyle = s.frame;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(wx, wy, ww, wh);
+          // window cross
+          ctx.fillStyle = s.frame;
+          ctx.fillRect(wx + ww / 2 - 1, wy, 2, wh);
+        }
+      }
+    }
+    // grime + wear
+    noiseOverlay(ctx, size, rng, { count: 4000, alpha: 0.06, light: false });
+    stains(ctx, size, rng, 8, '0,0,0', 0.18);
+  },
 };
 
 export class TextureLibrary {
@@ -766,7 +850,7 @@ export class TextureLibrary {
     const key = variant ? `${name}:${variant}` : name;
     if (this.base.has(key)) return this.base.get(key);
     const rng = mulberry32(1337 + key.length * 7919 + name.charCodeAt(0) * 131);
-    const size = ['asphalt', 'concrete', 'concreteDark', 'roof', 'container', 'clouds', 'brick', 'camo', 'sign'].includes(name) ? 512 : 256;
+    const size = ['asphalt', 'concrete', 'concreteDark', 'roof', 'container', 'clouds', 'brick', 'camo', 'sign', 'facade'].includes(name) ? 512 : 256;
     const canvas = makeCanvas(size, (ctx, s) => {
       if (name === 'clouds') ctx.drawImage(makeTileableNoise(s, 8, 5, rng), 0, 0);
       else PAINTERS[name](ctx, s, rng, variant);
