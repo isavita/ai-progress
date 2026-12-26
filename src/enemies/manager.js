@@ -10,13 +10,15 @@ import { clamp, rand, pick } from '../core/utils.js';
 
 export class EnemyManager {
   constructor(ctx) {
-    // ctx: { scene, physics, navGrid, audio, effects, player, spawnPoints,
-    //        onEnemyKilled, onBarrelDamaged, onWaveStart, onWaveCleared }
+    // ctx: { scene, physics, navGrid, audio, effects, player, spawnPoints, textures,
+    //        onEnemyKilled, onBarrelDamaged, onWaveStart, onWaveCleared, onPickup }
     this.ctx = ctx;
     this.enemies = [];
+    this.pickups = [];
     this.time = 0;
     this._raycaster = new THREE.Raycaster();
     this._ray = new THREE.Ray();
+    this._pickupGeo = new THREE.BoxGeometry(0.34, 0.22, 0.34);
 
     this.enemyCtx = {
       scene: ctx.scene,
@@ -25,6 +27,7 @@ export class EnemyManager {
       audio: ctx.audio,
       effects: ctx.effects,
       player: ctx.player,
+      textures: ctx.textures,
       manager: this,
       time: 0,
     };
@@ -70,6 +73,21 @@ export class EnemyManager {
   clearEnemies() {
     for (const e of this.enemies) e.dispose();
     this.enemies.length = 0;
+    this.clearPickups();
+  }
+
+  clearPickups() {
+    for (const p of this.pickups) this._disposePickup(p);
+    this.pickups.length = 0;
+  }
+
+  _pickType() {
+    const w = this.wave;
+    const roll = Math.random();
+    if (w >= 4 && roll < 0.15) return ENEMY_TYPES.heavy;
+    if (w >= 3 && roll < 0.15 + 0.13) return ENEMY_TYPES.marksman;
+    if (w >= 2 && roll < 0.28 + 0.32) return ENEMY_TYPES.rusher;
+    return ENEMY_TYPES.grunt;
   }
 
   /** Enemies lose track of the player (used on respawn). */
@@ -81,14 +99,6 @@ export class EnemyManager {
       e._setState('patrol');
       e._pickPatrolPoint();
     }
-  }
-
-  _pickType() {
-    const w = this.wave;
-    const roll = Math.random();
-    if (w >= 4 && roll < 0.16) return ENEMY_TYPES.heavy;
-    if (w >= 2 && roll < 0.16 + 0.34) return ENEMY_TYPES.rusher;
-    return ENEMY_TYPES.grunt;
   }
 
   _pickSpawnPoint() {
@@ -164,6 +174,8 @@ export class EnemyManager {
       }
     }
 
+    this._updatePickups(dt);
+
     // wave director
     if (this.waveActive) {
       this.spawnTimer -= dt;
@@ -217,7 +229,79 @@ export class EnemyManager {
   onEnemyKilled(enemy, info) {
     this.killsThisWave++;
     this.totalKills++;
+    // care-package drops keep the arena flow going
+    const roll = Math.random();
+    if (roll < 0.10) this._dropPickup('health', enemy.position);
+    else if (roll < 0.24) this._dropPickup('ammo', enemy.position);
     if (this.ctx.onEnemyKilled) this.ctx.onEnemyKilled(enemy, info);
+  }
+
+  // --- pickups -----------------------------------------------------------------
+
+  _dropPickup(kind, pos) {
+    const isHealth = kind === 'health';
+    const color = isHealth ? 0x2e8a3e : 0xb08a2e;
+    const group = new THREE.Group();
+    const boxMat = new THREE.MeshStandardMaterial({
+      color, emissive: color, emissiveIntensity: 0.55, roughness: 0.5, metalness: 0.2,
+    });
+    const box = new THREE.Mesh(this._pickupGeo, boxMat);
+    box.castShadow = true;
+    group.add(box);
+    let iconMat = null;
+    if (this.ctx.textures) {
+      iconMat = new THREE.SpriteMaterial({
+        map: this.ctx.textures.sprite(isHealth ? 'pickupHealth' : 'pickupAmmo'),
+        transparent: true, depthWrite: false,
+      });
+      const icon = new THREE.Sprite(iconMat);
+      icon.scale.setScalar(0.34);
+      icon.position.y = 0.40;
+      group.add(icon);
+    }
+    const p = {
+      kind, group, boxMat, iconMat,
+      pos: new THREE.Vector3(pos.x, 0, pos.z),
+      baseY: 0.28, life: 25, seed: Math.random() * 10,
+    };
+    group.position.set(pos.x, p.baseY, pos.z);
+    this.ctx.scene.add(group);
+    this.pickups.push(p);
+  }
+
+  _disposePickup(p) {
+    this.ctx.scene.remove(p.group);
+    p.boxMat.dispose();
+    if (p.iconMat) p.iconMat.dispose();
+  }
+
+  _updatePickups(dt) {
+    const pl = this.ctx.player;
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      p.life -= dt;
+      p.group.position.y = p.baseY + Math.sin(this.time * 2.5 + p.seed) * 0.07;
+      p.group.rotation.y += dt * 1.6;
+      // blink faster when about to despawn
+      p.boxMat.emissiveIntensity = p.life < 5
+        ? 0.3 + Math.abs(Math.sin(this.time * 8)) * 0.6
+        : 0.55;
+      if (p.life <= 0) {
+        this._disposePickup(p);
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (pl.alive) {
+        const d = Math.hypot(pl.position.x - p.pos.x, pl.position.z - p.pos.z);
+        if (d < 1.4 && Math.abs(pl.position.y - p.pos.y) < 2) {
+          // onPickup returns false when the player can't use it (e.g. full HP)
+          if (this.ctx.onPickup && this.ctx.onPickup(p.kind, p.pos)) {
+            this._disposePickup(p);
+            this.pickups.splice(i, 1);
+          }
+        }
+      }
+    }
   }
 
   damageBarrel(barrel, amount, point) {

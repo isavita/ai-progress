@@ -147,11 +147,13 @@ export class Game {
       audio: this.audio,
       effects: this.effects,
       player: this.player,
+      textures: this.textures,
       spawnPoints: this.map.spawnPoints,
       onEnemyKilled: (enemy, info) => this.onEnemyKilled(enemy, info),
       onBarrelDamaged: (b, amt, point) => this.damageBarrel(b, amt, point),
       onWaveStart: (n) => this.onWaveStart(n),
       onWaveCleared: (n) => this.onWaveCleared(n),
+      onPickup: (kind, pos) => this.onPickup(kind, pos),
     });
     this.manager.enabled = false;
 
@@ -376,6 +378,21 @@ export class Game {
     this.manager.alertEnemies(pos, hearing);
   }
 
+  /** Care-package pickup collected by walking over it. Returns false to leave it. */
+  onPickup(kind, pos) {
+    if (kind === 'health') {
+      if (this.player.health >= this.player.maxHealth) return false;
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 35);
+      this.hud.scorePopup('+35 HP');
+      this.audio.pickup('health');
+    } else {
+      this.weapons.addReserve(0.5);
+      this.hud.scorePopup('+AMMO');
+      this.audio.pickup('ammo');
+    }
+    return true;
+  }
+
   onWaveStart(n) {
     this.weapons.resupply();
     this.hud.announce(`WAVE ${n}`, n === 1 ? 'HOSTILES INBOUND' : 'ENEMY REINFORCEMENTS INBOUND', 2.6);
@@ -528,8 +545,8 @@ export class Game {
 
   _updateMenuCamera() {
     const t = this.menuT;
-    const r = 27;
-    this.camera.position.set(Math.cos(t) * r, 8.5 + Math.sin(t * 0.7) * 2.2, Math.sin(t) * r - 2);
+    const r = 34;
+    this.camera.position.set(Math.cos(t) * r, 10 + Math.sin(t * 0.7) * 2.5, Math.sin(t) * r - 2);
     this.camera.lookAt(2, 2.2, -4);
     if (this.camera.fov !== 60) {
       this.camera.fov = 60;
@@ -610,7 +627,10 @@ export class Game {
   }
 
   disableBot() {
-    if (this.bot) this.bot.enabled = false;
+    if (this.bot) {
+      this.bot.enabled = false;
+      this.bot._clearVirtualInput(); // don't leave virtual keys held
+    }
     if (this.hud) this.hud.setAutopilot(false);
   }
 

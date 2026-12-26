@@ -62,7 +62,7 @@ export const SUN_DIR = new THREE.Vector3(-0.62, 0.30, -0.42).normalize();
 const _camDir = new THREE.Vector3();
 
 export function createEnvironment(scene, renderer, quality = 'high', textures = null) {
-  scene.fog = new THREE.Fog(0xb07f56, 38, 260);
+  scene.fog = new THREE.Fog(0xb07f56, 45, 300);
 
   // --- sky dome ---
   const cloudTex = textures ? textures.get('clouds', 1, 1) : null;
@@ -93,11 +93,12 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
   sun.position.copy(SUN_DIR).multiplyScalar(120);
   sun.castShadow = true;
   const shadowSize = quality === 'high' ? 2048 : 1024;
+  const shadowExtent = quality === 'low' ? 40 : 56;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
-  sun.shadow.camera.left = -42;
-  sun.shadow.camera.right = 42;
-  sun.shadow.camera.top = 42;
-  sun.shadow.camera.bottom = -42;
+  sun.shadow.camera.left = -shadowExtent;
+  sun.shadow.camera.right = shadowExtent;
+  sun.shadow.camera.top = shadowExtent;
+  sun.shadow.camera.bottom = -shadowExtent;
   sun.shadow.camera.near = 20;
   sun.shadow.camera.far = 240;
   sun.shadow.bias = -0.00035;
@@ -231,12 +232,20 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
     },
     setQuality(q) {
       const size = q === 'high' ? 2048 : 1024;
+      const extent = q === 'low' ? 40 : 56;
       if (sun.shadow.mapSize.x !== size) {
         sun.shadow.mapSize.set(size, size);
         if (sun.shadow.map) {
           sun.shadow.map.dispose();
           sun.shadow.map = null;
         }
+      }
+      if (sun.shadow.camera.right !== extent) {
+        sun.shadow.camera.left = -extent;
+        sun.shadow.camera.right = extent;
+        sun.shadow.camera.top = extent;
+        sun.shadow.camera.bottom = -extent;
+        sun.shadow.camera.updateProjectionMatrix();
       }
     },
     dispose() {

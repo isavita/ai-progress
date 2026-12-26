@@ -62,8 +62,11 @@ sequence. The video is silent — mux your own music track in any editor.
 - **MSAA** (4× on High) inside the post-processing composer, **UnrealBloom**,
   ACES tone mapping, and a **cinematic grade pass**: contrast S-curve,
   saturation lift, teal-orange split toning, vignette and animated film grain.
-- Quality presets: **High** (MSAA + bloom + 2048 shadows), **Medium** (bloom,
-  no MSAA), **Low** (performance).
+- ~30 procedural canvas textures: asphalt, concrete, brick, floor tile,
+  diamond plate, chain-link (alpha), rusted metal, wood planks, tarps,
+  camouflage (4 palettes), gunmetal wear, signage and more.
+- Quality presets: **High** (MSAA + bloom + 2048 shadows + district lights),
+  **Medium** (bloom, no MSAA), **Low** (performance).
 
 ## Features
 
@@ -75,40 +78,55 @@ sequence. The video is silent — mux your own music track in any editor.
 
 **Weapons**
 - Three hitscan weapons with distinct roles: **VK-7 Vanguard** assault rifle,
-  **PDW-9 Viper** SMG, **M12 Breacher** pump shotgun (8 pellets, damage falloff).
-- Procedural first-person viewmodels rendered in a separate overlay pass
-  (never clips through walls), with sway, bob, recoil kick, reload and pump
-  animations, ejected shell casings and muzzle flashes.
+  **PDW-9 Viper** SMG (suppressed), **M12 Breacher** pump shotgun (8 pellets,
+  damage falloff).
+- High-detail procedural first-person viewmodels rendered in a separate
+  overlay pass (never clips through walls): railed receivers, M-LOK
+  handguards, ejection ports, charging handles, compensators, wear-textured
+  gunmetal, camo sleeves and two-segment arms with gloves — plus sway, bob,
+  recoil kick, reload and pump animations, ejected shell casings and muzzle
+  flashes.
 - Aim down sights (right mouse) with zoomed FOV, tightened spread and a
-  tritium iron-sight picture; collapsing stocks keep the sight line clear.
+  tritium iron-sight picture; collapsing stocks and hiding upper arms keep
+  the sight line clear.
 - Recoil springs, movement/air spread penalties, first-shot accuracy bonus,
   damage falloff, headshot (2.3x) and limb multipliers.
 - Weapon switching (1/2/3, Q, mouse wheel), auto-reload on empty, frag
   grenades (G) with bounce physics, and a melee strike (V).
 
 **Enemies**
-- Three soldier types: **Grunts** (rifle), **Rushers** (fast SMG flankers) and
-  **Heavies** (tanky LMG), each with procedural low-poly models and walk/aim/
-  death animations.
+- Four soldier types with detailed procedural models (camo uniforms, plate
+  carriers with pouches/radio, helmets/goggles, two-segment limbs, per-type
+  weapons): **Grunts** (rifle), **Rushers** (fast SMG flankers, red armband),
+  **Heavies** (tanky LMG, extra armor) and **Marksmen** (long-range DMR with
+  scope, wave 3+). Models are merged per-material per joint to keep draw
+  calls low, with walk cycles (knee bend), aim poses, hit flashes, flinch
+  reactions and ragdoll-style death falls.
 - FSM AI (patrol → alert → chase → attack → search) with FOV + line-of-sight
   perception, gunshot hearing, reaction times, burst fire with tightening
   accuracy, strafing footwork and preferred engagement ranges.
 - Grid A* navigation (8-directional, no corner cutting, line-of-sight path
   smoothing) with repathing, stuck detection and local separation steering —
   soldiers route around buildings to reach you.
-- Hitbox-based damage (head/body/limbs), flinch reactions, ragdoll-style
-  death falls and corpse cleanup.
+- Hitbox-based damage (head/body/limbs) and corpse cleanup.
+- **Care packages**: fallen enemies sometimes drop health or ammo pickups
+  (glowing, bobbing crates) that you collect by walking over them.
 
-**World — "Blacksite" compound**
-- 64×64 m walled dusk compound: two-storey HQ with interior rooms, stairs and
-  an accessible rooftop, shipping-container yard with alleys, raised gun
-  platform, watchtower, jersey barriers, crates, sandbag nests, a cargo truck,
-  lamp posts and **explosive barrels with chain reactions**.
+**World — "Blacksite" compound (96×96 m)**
+- The original 64×64 m compound at the center: two-storey HQ with interior
+  rooms, stairs, accessible rooftop, framed windows with lit/dark glass,
+  signage, downpipes, roof HVAC and interior lighting; container yard, raised
+  gun platform, watchtower, jersey barriers, crates, sandbag nests, cargo
+  truck, lamp posts and **explosive barrels with chain reactions**.
+- Four expanded districts around it: **Warehouse 7** (roll-up doors, loading
+  dock with truck, interior shelving aisles and a catwalk), **Barracks B +
+  motor pool** (brick barracks with bunks/lockers, vehicle canopy with fuel
+  depot and chain-link fencing), **checkpoint plaza** (gate booths, barrier
+  arms, monument, planters, benches, trees, waving flag) and a **rail yard**
+  (gantry crane, rail tracks, flatbed railcar, pipe stacks, storage shed).
 - All geometry is box/cylinder based with exact AABB colliders; static
-  geometry is merged per-material to keep draw calls low.
-- Dusk sky shader, low warm sun with soft shadows, haze fog, PMREM
-  environment reflections, emissive windows/lamps and UnrealBloom post
-  processing (toggleable via the quality setting).
+  geometry is merged per-material to keep draw calls low. 24 enemy spawn
+  points across the whole map.
 
 **FX & audio (100% procedural)**
 - Pooled GPU particle systems (sparks, smoke, blood, glow), bullet tracers,
@@ -162,6 +180,7 @@ src/
   ui/                 HUD (incl. minimap), menus/settings
 scripts/
   record.mjs          frame-stepped video recorder (bot + ffmpeg encode)
+  shot.mjs            one-off screenshot tool for visual checks
 tests/
   nav.test.mjs        unit tests for the A* navigation grid (node)
   smoke.mjs           headless Chromium end-to-end test + screenshots
@@ -174,7 +193,8 @@ npm run test:nav      # A* unit tests (pure node, no browser)
 npm run test:smoke    # builds, serves, and drives the game in headless Chromium:
                       # movement, jump, crouch, firing, reload, switching, ADS,
                       # kills, enemy AI engagement + pathfinding, grenades,
-                      # barrels, death/respawn, pause, waves; saves screenshots
+                      # barrels, death/respawn, pause, waves, autopilot bot,
+                      # marksman type, care-package pickups; saves screenshots
 ```
 
 The smoke test uses a `debug.step()` hook to advance the simulation

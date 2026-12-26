@@ -356,6 +356,21 @@ export class AudioEngine {
     this._osc('sine', 660, t + 0.18, 0.2, out, { peak: 0.14 });
   }
 
+  /** Care-package pickup chime. kind: 'health' | 'ammo' */
+  pickup(kind = 'ammo') {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const out = this._spatialOut({});
+    if (kind === 'health') {
+      this._osc('sine', 520, t, 0.1, out, { peak: 0.14 });
+      this._osc('sine', 780, t + 0.08, 0.16, out, { peak: 0.14 });
+    } else {
+      this._click(t, out, { freq: 900, dur: 0.04, peak: 0.12 });
+      this._osc('square', 440, t + 0.05, 0.07, out, { peak: 0.08 });
+      this._osc('square', 660, t + 0.12, 0.09, out, { peak: 0.08 });
+    }
+  }
+
   // -- ambient + music ------------------------------------------------------
 
   _startAmbient() {

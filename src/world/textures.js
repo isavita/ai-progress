@@ -413,6 +413,345 @@ const PAINTERS = {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
   },
+
+  // -- expansion: new surface textures ---------------------------------------
+
+  brick(ctx, size, rng) {
+    ctx.fillStyle = '#8a8378'; // mortar
+    ctx.fillRect(0, 0, size, size);
+    const rows = 8, cols = 4;
+    const bh = size / rows, bw = size / cols;
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * bw * 0.5;
+      for (let c = -1; c < cols + 1; c++) {
+        const x = c * bw + off + 1.5, y = r * bh + 1.5;
+        const tone = 110 + rng() * 45;
+        ctx.fillStyle = `rgb(${tone + 25},${tone * 0.62},${tone * 0.45})`;
+        ctx.fillRect(x, y, bw - 3, bh - 3);
+        // brick face shading
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x, y + bh - 5, bw - 3, 2.5);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x, y, bw - 3, 1.5);
+      }
+    }
+    noiseOverlay(ctx, size, rng, { count: 5000, alpha: 0.08, light: false });
+    stains(ctx, size, rng, 10, '20,16,12', 0.16);
+  },
+
+  floorTile(ctx, size, rng) {
+    ctx.fillStyle = '#6e6a62';
+    ctx.fillRect(0, 0, size, size);
+    const n = 4, t = size / n;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const v = 150 + rng() * 30;
+        ctx.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
+        ctx.fillRect(x * t + 2, y * t + 2, t - 4, t - 4);
+        ctx.fillStyle = 'rgba(0,0,0,0.08)';
+        ctx.fillRect(x * t + 2, y * t + t - 6, t - 4, 3);
+      }
+    }
+    noiseOverlay(ctx, size, rng, { count: 4000, alpha: 0.06, light: false });
+    stains(ctx, size, rng, 12, '30,28,24', 0.14);
+  },
+
+  diamondPlate(ctx, size, rng) {
+    ctx.fillStyle = '#6a7078';
+    ctx.fillRect(0, 0, size, size);
+    noiseOverlay(ctx, size, rng, { count: 3000, alpha: 0.08 });
+    // raised diamond lugs in a staggered grid
+    const n = 6, s = size / n;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const cx = x * s + s / 2 + (y % 2 ? s / 2 : 0);
+        const cy = y * s + s / 2;
+        ctx.save();
+        ctx.translate(cx % size, cy);
+        ctx.rotate(Math.PI / 4);
+        const g = ctx.createLinearGradient(-s * 0.2, -s * 0.2, s * 0.2, s * 0.2);
+        g.addColorStop(0, 'rgba(255,255,255,0.35)');
+        g.addColorStop(0.5, 'rgba(160,168,178,0.9)');
+        g.addColorStop(1, 'rgba(0,0,0,0.35)');
+        ctx.fillStyle = g;
+        ctx.fillRect(-s * 0.22, -s * 0.09, s * 0.44, s * 0.18);
+        ctx.restore();
+      }
+    }
+    stains(ctx, size, rng, 8, '50,36,20', 0.14);
+  },
+
+  chainlink(ctx, size, rng) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(150,158,168,0.95)';
+    ctx.lineWidth = size * 0.022;
+    const step = size / 8;
+    // two diagonal wire families form the diamond mesh
+    for (let i = -8; i < 16; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * step, 0);
+      ctx.lineTo(i * step + size, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(i * step, size);
+      ctx.lineTo(i * step + size, 0);
+      ctx.stroke();
+    }
+    // slight rust tint variation
+    ctx.strokeStyle = 'rgba(120,90,60,0.25)';
+    ctx.lineWidth = size * 0.01;
+    for (let i = 0; i < 10; i++) {
+      const x = rng() * size, y = rng() * size;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + step, y + step);
+      ctx.stroke();
+    }
+  },
+
+  camo(ctx, size, rng, variant = 'green') {
+    const palettes = {
+      green: ['#4a5240', '#39402f', '#5c6547', '#2c3124', '#6b7355'],
+      tan: ['#8a7a58', '#6e5f42', '#9c8d68', '#57492f', '#a89a78'],
+      gray: ['#4a4e54', '#3a3e44', '#5c6168', '#2e3238', '#6e747c'],
+      black: ['#2e3138', '#23262c', '#3c4048', '#1a1c20', '#4a4e56'],
+    };
+    const pal = palettes[variant] || palettes.green;
+    ctx.fillStyle = pal[0];
+    ctx.fillRect(0, 0, size, size);
+    // organic blobs of the other colors
+    for (let i = 1; i < pal.length; i++) {
+      ctx.fillStyle = pal[i];
+      const blobs = 14 + Math.floor(rng() * 8);
+      for (let b = 0; b < blobs; b++) {
+        const x = rng() * size, y = rng() * size;
+        const r = size * (0.04 + rng() * 0.09);
+        ctx.beginPath();
+        const points = 7 + Math.floor(rng() * 4);
+        for (let p = 0; p <= points; p++) {
+          const a = (p / points) * Math.PI * 2;
+          const rr = r * (0.6 + rng() * 0.7);
+          const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.8;
+          if (p === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // fabric weave
+    noiseOverlay(ctx, size, rng, { count: 6000, alpha: 0.05, light: false });
+    noiseOverlay(ctx, size, rng, { count: 3000, alpha: 0.04 });
+  },
+
+  gunmetal(ctx, size, rng) {
+    ctx.fillStyle = '#3a3f46';
+    ctx.fillRect(0, 0, size, size);
+    // fine machining lines
+    for (let i = 0; i < 300; i++) {
+      const y = rng() * size;
+      ctx.strokeStyle = `rgba(${rng() > 0.5 ? '200,210,220' : '10,12,16'},${0.03 + rng() * 0.05})`;
+      ctx.lineWidth = 0.5 + rng() * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(size, y + (rng() - 0.5) * 2);
+      ctx.stroke();
+    }
+    // edge wear: bright scratches
+    for (let i = 0; i < 40; i++) {
+      const x = rng() * size, y = rng() * size;
+      const len = 4 + rng() * 26;
+      const a = rng() * Math.PI;
+      ctx.strokeStyle = `rgba(190,198,208,${0.10 + rng() * 0.22})`;
+      ctx.lineWidth = 0.6 + rng() * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+      ctx.stroke();
+    }
+    // dark wear patches
+    stains(ctx, size, rng, 10, '8,10,12', 0.2);
+    noiseOverlay(ctx, size, rng, { count: 2500, alpha: 0.05, light: false });
+  },
+
+  woodPlanks(ctx, size, rng) {
+    ctx.fillStyle = '#6e5236';
+    ctx.fillRect(0, 0, size, size);
+    const planks = 6;
+    for (let i = 0; i < planks; i++) {
+      const y = (i * size) / planks;
+      const v = 90 + rng() * 40;
+      ctx.fillStyle = `rgb(${v + 20},${v * 0.72},${v * 0.45})`;
+      ctx.fillRect(0, y + 1, size, size / planks - 2);
+      // grain
+      ctx.strokeStyle = 'rgba(40,26,14,0.3)';
+      for (let g = 0; g < 8; g++) {
+        const gy = y + rng() * (size / planks);
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.bezierCurveTo(size * 0.3, gy + rng() * 4 - 2, size * 0.6, gy + rng() * 4 - 2, size, gy);
+        ctx.stroke();
+      }
+      // plank gap
+      ctx.fillStyle = 'rgba(20,12,6,0.8)';
+      ctx.fillRect(0, y, size, 1.6);
+      // nail heads
+      ctx.fillStyle = 'rgba(30,30,34,0.9)';
+      for (const nx of [size * 0.08, size * 0.92]) {
+        ctx.beginPath(); ctx.arc(nx, y + size / planks / 2, 1.8, 0, 7); ctx.fill();
+      }
+    }
+    noiseOverlay(ctx, size, rng, { count: 2000, alpha: 0.06, light: false });
+  },
+
+  rustMetal(ctx, size, rng) {
+    ctx.fillStyle = '#5a5248';
+    ctx.fillRect(0, 0, size, size);
+    noiseOverlay(ctx, size, rng, { count: 4000, alpha: 0.1, light: false });
+    // rust blooms
+    for (let i = 0; i < 26; i++) {
+      const x = rng() * size, y = rng() * size, r = 6 + rng() * size * 0.16;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(${120 + rng() * 40},${60 + rng() * 20},${28},${0.35 + rng() * 0.3})`);
+      g.addColorStop(1, 'rgba(90,44,20,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // streaks
+    for (let i = 0; i < 14; i++) {
+      const x = rng() * size;
+      ctx.fillStyle = `rgba(110,56,24,${0.1 + rng() * 0.2})`;
+      ctx.fillRect(x, rng() * size * 0.5, 1.5 + rng() * 2, size * (0.2 + rng() * 0.5));
+    }
+  },
+
+  tarp(ctx, size, rng) {
+    ctx.fillStyle = '#4a4d3a';
+    ctx.fillRect(0, 0, size, size);
+    // woven fabric grid
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < size; i += 6) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, size); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(size, i); ctx.stroke();
+    }
+    // folds
+    for (let i = 0; i < 8; i++) {
+      const x = rng() * size;
+      const g = ctx.createLinearGradient(x, 0, x + 30, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0.05)');
+      g.addColorStop(0.5, 'rgba(0,0,0,0.18)');
+      g.addColorStop(1, 'rgba(255,255,255,0.04)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, 30, size);
+    }
+    noiseOverlay(ctx, size, rng, { count: 3000, alpha: 0.06, light: false });
+    stains(ctx, size, rng, 8, '20,22,16', 0.18);
+  },
+
+  windowDark(ctx, size, rng) {
+    const g = ctx.createLinearGradient(0, 0, size, size);
+    g.addColorStop(0, '#1a2430');
+    g.addColorStop(0.5, '#2c3e50');
+    g.addColorStop(1, '#141c26');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    // faint sky reflection streak
+    ctx.fillStyle = 'rgba(160,190,220,0.10)';
+    ctx.save();
+    ctx.translate(size / 2, size / 2);
+    ctx.rotate(-0.5);
+    ctx.fillRect(-size, -size * 0.08, size * 2, size * 0.16);
+    ctx.restore();
+    // frame cross
+    ctx.fillStyle = '#23262b';
+    ctx.fillRect(size * 0.47, 0, size * 0.06, size);
+    ctx.fillRect(0, size * 0.47, size, size * 0.06);
+    ctx.strokeStyle = '#23262b';
+    ctx.lineWidth = size * 0.05;
+    ctx.strokeRect(0, 0, size, size);
+  },
+
+  ventGrille(ctx, size, rng) {
+    ctx.fillStyle = '#3a3e44';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#14161a';
+    const n = 10;
+    for (let i = 0; i < n; i++) {
+      ctx.fillRect(size * 0.08, (i + 0.5) * (size * 0.84 / n), size * 0.84, size * 0.84 / n * 0.55);
+    }
+    ctx.strokeStyle = '#565c64';
+    ctx.lineWidth = size * 0.03;
+    ctx.strokeRect(size * 0.04, size * 0.04, size * 0.92, size * 0.92);
+    noiseOverlay(ctx, size, rng, { count: 1500, alpha: 0.08, light: false });
+  },
+
+  foliage(ctx, size, rng) {
+    ctx.fillStyle = '#2e3d24';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 420; i++) {
+      const x = rng() * size, y = rng() * size;
+      const r = 2 + rng() * 7;
+      const v = 40 + rng() * 60;
+      ctx.fillStyle = `rgba(${v * 0.55},${v + 20},${v * 0.4},${0.5 + rng() * 0.5})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * 0.7, rng() * 3, 0, 7);
+      ctx.fill();
+    }
+    noiseOverlay(ctx, size, rng, { count: 3000, alpha: 0.08, light: false });
+  },
+
+  /** Signage. variant = "LINE1|LINE2|bgColor|fgColor" */
+  sign(ctx, size, rng, variant = 'BLACKSITE|AUTHORIZED ONLY|#1d2126|#e8b41c') {
+    const [l1 = '', l2 = '', bg = '#1d2126', fg = '#e8b41c'] = variant.split('|');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = size * 0.035;
+    ctx.strokeRect(size * 0.05, size * 0.05, size * 0.9, size * 0.9);
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold ${size * (l2 ? 0.17 : 0.22)}px monospace`;
+    ctx.fillText(l1, size / 2, size * (l2 ? 0.40 : 0.5), size * 0.84);
+    if (l2) {
+      ctx.font = `bold ${size * 0.11}px monospace`;
+      ctx.fillText(l2, size / 2, size * 0.62, size * 0.84);
+    }
+    // wear
+    noiseOverlay(ctx, size, rng, { count: 2500, alpha: 0.07, light: false });
+    stains(ctx, size, rng, 6, '0,0,0', 0.15);
+  },
+
+  pickupHealth(ctx, size, rng) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#e8f0e8';
+    ctx.fillRect(size * 0.1, size * 0.1, size * 0.8, size * 0.8);
+    ctx.fillStyle = '#2e8a3e';
+    ctx.fillRect(size * 0.42, size * 0.22, size * 0.16, size * 0.56);
+    ctx.fillRect(size * 0.22, size * 0.42, size * 0.56, size * 0.16);
+    ctx.strokeStyle = '#1c5c28';
+    ctx.lineWidth = size * 0.03;
+    ctx.strokeRect(size * 0.1, size * 0.1, size * 0.8, size * 0.8);
+  },
+
+  pickupAmmo(ctx, size, rng) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#e8dcc0';
+    ctx.fillRect(size * 0.1, size * 0.1, size * 0.8, size * 0.8);
+    ctx.fillStyle = '#8a6a2e';
+    // three bullet silhouettes
+    for (let i = 0; i < 3; i++) {
+      const x = size * (0.26 + i * 0.2);
+      ctx.fillRect(x, size * 0.34, size * 0.1, size * 0.34);
+      ctx.beginPath();
+      ctx.moveTo(x, size * 0.34);
+      ctx.quadraticCurveTo(x + size * 0.05, size * 0.2, x + size * 0.1, size * 0.34);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#5c4a1e';
+    ctx.lineWidth = size * 0.03;
+    ctx.strokeRect(size * 0.1, size * 0.1, size * 0.8, size * 0.8);
+  },
 };
 
 export class TextureLibrary {
@@ -427,11 +766,10 @@ export class TextureLibrary {
     const key = variant ? `${name}:${variant}` : name;
     if (this.base.has(key)) return this.base.get(key);
     const rng = mulberry32(1337 + key.length * 7919 + name.charCodeAt(0) * 131);
-    const size = ['asphalt', 'concrete', 'concreteDark', 'roof', 'container', 'clouds'].includes(name) ? 512 : 256;
+    const size = ['asphalt', 'concrete', 'concreteDark', 'roof', 'container', 'clouds', 'brick', 'camo', 'sign'].includes(name) ? 512 : 256;
     const canvas = makeCanvas(size, (ctx, s) => {
-      if (name === 'container') PAINTERS.container(ctx, s, rng, variant || '#7a3b2e');
-      else if (name === 'clouds') ctx.drawImage(makeTileableNoise(s, 8, 5, rng), 0, 0);
-      else PAINTERS[name](ctx, s, rng);
+      if (name === 'clouds') ctx.drawImage(makeTileableNoise(s, 8, 5, rng), 0, 0);
+      else PAINTERS[name](ctx, s, rng, variant);
     });
     const tex = new THREE.CanvasTexture(canvas);
     // clouds are data (noise), not color — keep them linear

@@ -49,17 +49,24 @@ const GRENADE_DAMAGE = 135;
 
 // --- viewmodel construction helpers -----------------------------------------
 
-function gunMaterials() {
+function gunMaterials(textures) {
+  const wear = textures ? textures.get('gunmetal', 1, 1) : null;
+  const camo = textures ? textures.get('camo', 1, 1, 'green') : null;
   return {
-    metal: new THREE.MeshStandardMaterial({ color: 0x343941, metalness: 0.65, roughness: 0.38 }),
+    metal: new THREE.MeshStandardMaterial({
+      color: wear ? 0xffffff : 0x343941, map: wear, metalness: 0.65, roughness: 0.38,
+    }),
     dark: new THREE.MeshStandardMaterial({ color: 0x1d1f24, metalness: 0.45, roughness: 0.55 }),
     polymer: new THREE.MeshStandardMaterial({ color: 0x26282d, metalness: 0.15, roughness: 0.82 }),
     tan: new THREE.MeshStandardMaterial({ color: 0x8a7a58, metalness: 0.2, roughness: 0.7 }),
     wood: new THREE.MeshStandardMaterial({ color: 0x5e4a32, metalness: 0.1, roughness: 0.8 }),
     glove: new THREE.MeshStandardMaterial({ color: 0x2e2a26, metalness: 0.05, roughness: 0.95 }),
-    sleeve: new THREE.MeshStandardMaterial({ color: 0x3a3f32, metalness: 0.05, roughness: 0.95 }),
+    sleeve: new THREE.MeshStandardMaterial({
+      color: camo ? 0x8a8a8a : 0x3a3f32, map: camo, metalness: 0.05, roughness: 0.95,
+    }),
     tritium: new THREE.MeshStandardMaterial({ color: 0x113311, emissive: 0x66ff88, emissiveIntensity: 2.4 }),
     shell: new THREE.MeshStandardMaterial({ color: 0xa03028, metalness: 0.4, roughness: 0.5 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x141416, metalness: 0.0, roughness: 0.95 }),
   };
 }
 
@@ -84,88 +91,227 @@ function addLimb(group, mat, from, to, thickness = 0.07) {
   return m;
 }
 
+/**
+ * Two-segment arm: forearm (wrist->elbow) + upper arm (elbow->off-screen),
+ * with elbow pad, sleeve cuff and a gloved hand with finger ridges.
+ * hand = wrist position, elbow = elbow position, dir = upper-arm direction.
+ */
+function addArm(group, M, hand, elbow, upperEnd, { thickness = 0.06, fingers = null } = {}) {
+  const upper = [];
+  // forearm
+  addLimb(group, M.sleeve, hand, elbow, thickness);
+  // cuff at the wrist
+  const cuff = new THREE.Mesh(new THREE.BoxGeometry(thickness * 1.25, thickness * 1.25, 0.05), M.glove);
+  cuff.position.set(...hand);
+  cuff.lookAt(new THREE.Vector3(...elbow));
+  group.add(cuff);
+  // elbow pad
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(thickness * 1.3, thickness * 1.3, 0.07), M.dark);
+  pad.position.set(...elbow);
+  pad.lookAt(new THREE.Vector3(...upperEnd));
+  group.add(pad);
+  upper.push(pad);
+  // upper arm heading off-screen
+  upper.push(addLimb(group, M.sleeve, elbow, upperEnd, thickness * 1.1));
+  // glove + fingers
+  const glove = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.075, 0.10), M.glove);
+  glove.position.set(...hand);
+  group.add(glove);
+  if (fingers) {
+    for (let i = 0; i < 3; i++) {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.018, 0.022), M.glove);
+      f.position.set(fingers[0], fingers[1] - i * 0.021, fingers[2]);
+      group.add(f);
+    }
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.02), M.glove);
+    thumb.position.set(fingers[0] + 0.03, fingers[1] + 0.01, fingers[2] + 0.01);
+    thumb.rotation.z = -0.4;
+    group.add(thumb);
+  }
+  // knuckle plate
+  const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.025, 0.05), M.dark);
+  knuckle.position.set(hand[0], hand[1] + 0.045, hand[2] - 0.01);
+  group.add(knuckle);
+  return upper;
+}
+
 function buildRifle(M) {
   const g = new THREE.Group();
-  addPart(g, new THREE.BoxGeometry(0.07, 0.08, 0.36), M.metal, 0, 0, -0.14);            // receiver
-  addPart(g, new THREE.BoxGeometry(0.062, 0.075, 0.24), M.polymer, 0, -0.008, -0.4);     // handguard
-  addPart(g, new THREE.CylinderGeometry(0.013, 0.013, 0.34, 10), M.dark, 0, 0.012, -0.52, Math.PI / 2); // barrel
-  addPart(g, new THREE.CylinderGeometry(0.021, 0.021, 0.07, 10), M.metal, 0, 0.012, -0.7, Math.PI / 2);  // brake
-  const stock = addPart(g, new THREE.BoxGeometry(0.05, 0.085, 0.2), M.polymer, 0, -0.03, 0.1);         // stock
-  addPart(g, new THREE.BoxGeometry(0.046, 0.13, 0.062), M.polymer, 0, -0.1, 0.03, -0.32); // grip
-  addPart(g, new THREE.BoxGeometry(0.05, 0.17, 0.085), M.dark, 0, -0.12, -0.13, 0.22);   // magazine
-  addPart(g, new THREE.BoxGeometry(0.032, 0.02, 0.34), M.metal, 0, 0.05, -0.2);          // top rail
-  // aperture rear sight: base + two posts with a notch you look through
+  // receiver group
+  addPart(g, new THREE.BoxGeometry(0.07, 0.08, 0.36), M.metal, 0, 0, -0.14);            // lower receiver
+  addPart(g, new THREE.BoxGeometry(0.066, 0.032, 0.30), M.metal, 0, 0.05, -0.15);       // upper receiver
+  addPart(g, new THREE.BoxGeometry(0.004, 0.03, 0.08), M.dark, 0.036, 0.02, -0.10);     // ejection port
+  addPart(g, new THREE.BoxGeometry(0.012, 0.025, 0.03), M.metal, 0.042, 0.038, -0.045, 0, 0, -0.5); // brass deflector
+  addPart(g, new THREE.BoxGeometry(0.02, 0.014, 0.05), M.dark, -0.042, 0.045, 0.0);     // charging handle
+  addPart(g, new THREE.BoxGeometry(0.008, 0.02, 0.03), M.dark, -0.037, 0.0, -0.06);     // bolt catch
+  addPart(g, new THREE.CylinderGeometry(0.008, 0.008, 0.012, 8), M.dark, -0.037, -0.03, -0.10, 0, 0, Math.PI / 2); // mag release
+  addPart(g, new THREE.CylinderGeometry(0.009, 0.009, 0.012, 8), M.dark, -0.037, -0.005, 0.0, 0, 0, Math.PI / 2);  // selector
+  addPart(g, new THREE.BoxGeometry(0.006, 0.03, 0.012), M.dark, -0.044, -0.015, 0.0, 0.4); // selector lever
+  // top rail with slots
+  addPart(g, new THREE.BoxGeometry(0.032, 0.012, 0.34), M.metal, 0, 0.044, -0.2);
+  for (let i = 0; i < 7; i++) {
+    addPart(g, new THREE.BoxGeometry(0.036, 0.008, 0.022), M.metal, 0, 0.053, -0.06 - i * 0.045);
+  }
+  // handguard with M-LOK slots + bottom rail + angled foregrip
+  addPart(g, new THREE.BoxGeometry(0.062, 0.075, 0.24), M.polymer, 0, -0.008, -0.4);
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      addPart(g, new THREE.BoxGeometry(0.004, 0.022, 0.05), M.dark, sx * 0.032, -0.008, -0.33 - i * 0.07);
+    }
+  }
+  addPart(g, new THREE.BoxGeometry(0.03, 0.012, 0.10), M.metal, 0, -0.048, -0.42);
+  addPart(g, new THREE.BoxGeometry(0.03, 0.07, 0.04), M.polymer, 0, -0.078, -0.44, 0.5);  // angled foregrip
+  // barrel: step profile + gas block + gas tube
+  addPart(g, new THREE.CylinderGeometry(0.014, 0.014, 0.20, 10), M.dark, 0, 0.012, -0.46, Math.PI / 2);
+  addPart(g, new THREE.CylinderGeometry(0.011, 0.011, 0.16, 10), M.dark, 0, 0.012, -0.60, Math.PI / 2);
+  addPart(g, new THREE.BoxGeometry(0.026, 0.032, 0.03), M.dark, 0, 0.03, -0.52);          // gas block
+  addPart(g, new THREE.CylinderGeometry(0.005, 0.005, 0.14, 6), M.metal, 0, 0.034, -0.44, Math.PI / 2); // gas tube
+  // compensator with slot cuts
+  addPart(g, new THREE.CylinderGeometry(0.021, 0.021, 0.07, 10), M.metal, 0, 0.012, -0.7, Math.PI / 2);
+  addPart(g, new THREE.BoxGeometry(0.046, 0.01, 0.014), M.dark, 0, 0.022, -0.69);
+  addPart(g, new THREE.BoxGeometry(0.046, 0.01, 0.014), M.dark, 0, 0.022, -0.715);
+  // stock group (collapses during ADS)
+  const stock = new THREE.Group();
+  stock.position.set(0, -0.02, 0.02);
+  g.add(stock);
+  addPart(stock, new THREE.CylinderGeometry(0.016, 0.016, 0.12, 8), M.dark, 0, 0.01, 0.05, Math.PI / 2); // buffer tube
+  addPart(stock, new THREE.BoxGeometry(0.05, 0.085, 0.15), M.polymer, 0, -0.01, 0.13);                   // stock body
+  addPart(stock, new THREE.BoxGeometry(0.04, 0.022, 0.09), M.polymer, 0, 0.035, 0.12);                   // cheek riser
+  addPart(stock, new THREE.BoxGeometry(0.054, 0.095, 0.022), M.rubber, 0, -0.012, 0.21);                 // buttpad
+  // grip with texture panels
+  addPart(g, new THREE.BoxGeometry(0.046, 0.13, 0.062), M.polymer, 0, -0.1, 0.03, -0.32);
+  addPart(g, new THREE.BoxGeometry(0.05, 0.08, 0.02), M.dark, 0, -0.11, 0.055, -0.32);
+  // magazine + baseplate
+  addPart(g, new THREE.BoxGeometry(0.05, 0.17, 0.085), M.dark, 0, -0.12, -0.13, 0.22);
+  addPart(g, new THREE.BoxGeometry(0.054, 0.02, 0.09), M.polymer, 0, -0.205, -0.115, 0.22);
+  // trigger + guard
+  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.06), M.dark, 0, -0.078, -0.02);
+  addPart(g, new THREE.BoxGeometry(0.008, 0.03, 0.008), M.dark, 0, -0.062, -0.05);
+  addPart(g, new THREE.BoxGeometry(0.006, 0.025, 0.008), M.metal, 0, -0.066, -0.015, 0.3);
+  // --- sights (heights preserved for ADS alignment) ---
   addPart(g, new THREE.BoxGeometry(0.044, 0.014, 0.026), M.dark, 0, 0.066, -0.04);
   addPart(g, new THREE.BoxGeometry(0.011, 0.054, 0.024), M.dark, -0.0165, 0.093, -0.04);
   addPart(g, new THREE.BoxGeometry(0.011, 0.054, 0.024), M.dark, 0.0165, 0.093, -0.04);
   addPart(g, new THREE.SphereGeometry(0.005, 6, 6), M.tritium, -0.0165, 0.121, -0.04);
   addPart(g, new THREE.SphereGeometry(0.005, 6, 6), M.tritium, 0.0165, 0.121, -0.04);
-  // front post framed by two ears, same top height as the rear posts
   addPart(g, new THREE.BoxGeometry(0.012, 0.06, 0.02), M.dark, 0, 0.09, -0.56);
   addPart(g, new THREE.BoxGeometry(0.008, 0.045, 0.018), M.dark, -0.016, 0.0925, -0.56);
   addPart(g, new THREE.BoxGeometry(0.008, 0.045, 0.018), M.dark, 0.016, 0.0925, -0.56);
   addPart(g, new THREE.SphereGeometry(0.005, 6, 6), M.tritium, 0, 0.121, -0.56);
-  addPart(g, new THREE.BoxGeometry(0.05, 0.075, 0.1), M.glove, 0.008, -0.115, 0.045, -0.3);  // right hand
-  addPart(g, new THREE.BoxGeometry(0.055, 0.07, 0.11), M.glove, -0.005, -0.06, -0.4);        // left hand
-  addLimb(g, M.sleeve, [0.01, -0.12, 0.06], [0.20, -0.44, 0.36], 0.06);   // right forearm
-  addLimb(g, M.sleeve, [-0.005, -0.07, -0.38], [-0.18, -0.45, 0.02], 0.06); // left forearm
+  // --- hands + arms ---
+  const upperArms = [
+    ...addArm(g, M, [0.008, -0.115, 0.045], [0.20, -0.44, 0.36], [0.30, -0.72, 0.56], { fingers: [0.008, -0.135, -0.005] }),
+    ...addArm(g, M, [-0.005, -0.06, -0.4], [-0.18, -0.45, 0.02], [-0.28, -0.72, 0.22], { fingers: [-0.005, -0.03, -0.42] }),
+  ];
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.012, -0.75);
   g.add(muzzle);
-  return { group: g, muzzle, stock, stockZ: 0.1 };
+  return { group: g, muzzle, stock, stockZ: 0.02, upperArms };
 }
 
 function buildSmg(M) {
   const g = new THREE.Group();
-  addPart(g, new THREE.BoxGeometry(0.062, 0.085, 0.26), M.metal, 0, 0, -0.1);
+  addPart(g, new THREE.BoxGeometry(0.062, 0.085, 0.26), M.metal, 0, 0, -0.1);           // receiver
+  addPart(g, new THREE.BoxGeometry(0.058, 0.028, 0.22), M.metal, 0, 0.05, -0.11);       // upper
+  addPart(g, new THREE.BoxGeometry(0.004, 0.026, 0.06), M.dark, 0.032, 0.015, -0.07);   // ejection port
+  addPart(g, new THREE.BoxGeometry(0.018, 0.012, 0.04), M.dark, -0.036, 0.042, -0.02);  // charging handle
+  // handguard + suppressor
   addPart(g, new THREE.BoxGeometry(0.05, 0.06, 0.12), M.polymer, 0, -0.005, -0.28);
+  for (const sx of [-1, 1]) {
+    addPart(g, new THREE.BoxGeometry(0.004, 0.018, 0.04), M.dark, sx * 0.026, -0.005, -0.26);
+    addPart(g, new THREE.BoxGeometry(0.004, 0.018, 0.04), M.dark, sx * 0.026, -0.005, -0.32);
+  }
   addPart(g, new THREE.CylinderGeometry(0.012, 0.012, 0.14, 10), M.dark, 0, 0.012, -0.38, Math.PI / 2);
-  addPart(g, new THREE.CylinderGeometry(0.019, 0.019, 0.05, 10), M.metal, 0, 0.012, -0.47, Math.PI / 2);
-  const stock = addPart(g, new THREE.BoxGeometry(0.04, 0.07, 0.14), M.dark, 0, -0.025, 0.1);           // folded stock
+  addPart(g, new THREE.CylinderGeometry(0.024, 0.024, 0.15, 12), M.polymer, 0, 0.012, -0.445, Math.PI / 2); // suppressor
+  for (let i = 0; i < 4; i++) {
+    addPart(g, new THREE.CylinderGeometry(0.0255, 0.0255, 0.008, 12), M.dark, 0, 0.012, -0.39 - i * 0.035, Math.PI / 2);
+  }
+  // folded stock group
+  const stock = new THREE.Group();
+  stock.position.set(0, -0.025, 0.03);
+  g.add(stock);
+  addPart(stock, new THREE.BoxGeometry(0.03, 0.04, 0.03), M.dark, 0, 0.01, 0.0);         // hinge
+  addPart(stock, new THREE.BoxGeometry(0.018, 0.028, 0.15), M.dark, 0.036, 0.0, 0.08);   // folded arm
+  addPart(stock, new THREE.BoxGeometry(0.02, 0.06, 0.02), M.rubber, 0.036, -0.005, 0.155); // buttplate
+  // grip + long mag
   addPart(g, new THREE.BoxGeometry(0.042, 0.11, 0.055), M.polymer, 0, -0.085, 0.02, -0.3);
-  addPart(g, new THREE.BoxGeometry(0.044, 0.2, 0.07), M.dark, 0, -0.13, -0.1, 0.08);     // long mag
-  addPart(g, new THREE.BoxGeometry(0.03, 0.018, 0.26), M.metal, 0, 0.046, -0.14);
-  // aperture rear sight
+  addPart(g, new THREE.BoxGeometry(0.044, 0.2, 0.07), M.dark, 0, -0.13, -0.1, 0.08);
+  addPart(g, new THREE.BoxGeometry(0.048, 0.02, 0.075), M.polymer, 0, -0.235, -0.092, 0.08);
+  // top rail + hands
+  addPart(g, new THREE.BoxGeometry(0.03, 0.012, 0.26), M.metal, 0, 0.042, -0.14);
+  for (let i = 0; i < 5; i++) {
+    addPart(g, new THREE.BoxGeometry(0.034, 0.007, 0.02), M.metal, 0, 0.05, -0.04 - i * 0.045);
+  }
+  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.05), M.dark, 0, -0.068, -0.03);       // trigger guard
+  addPart(g, new THREE.BoxGeometry(0.006, 0.022, 0.008), M.metal, 0, -0.058, -0.025, 0.3);
+  // --- sights (heights preserved) ---
   addPart(g, new THREE.BoxGeometry(0.04, 0.012, 0.024), M.dark, 0, 0.06, -0.02);
   addPart(g, new THREE.BoxGeometry(0.01, 0.046, 0.022), M.dark, -0.015, 0.083, -0.02);
   addPart(g, new THREE.BoxGeometry(0.01, 0.046, 0.022), M.dark, 0.015, 0.083, -0.02);
   addPart(g, new THREE.SphereGeometry(0.0045, 6, 6), M.tritium, -0.015, 0.107, -0.02);
   addPart(g, new THREE.SphereGeometry(0.0045, 6, 6), M.tritium, 0.015, 0.107, -0.02);
-  // front post
   addPart(g, new THREE.BoxGeometry(0.011, 0.052, 0.018), M.dark, 0, 0.079, -0.36);
   addPart(g, new THREE.SphereGeometry(0.0045, 6, 6), M.tritium, 0, 0.107, -0.36);
-  addPart(g, new THREE.BoxGeometry(0.048, 0.07, 0.095), M.glove, 0.008, -0.1, 0.035, -0.3);
-  addPart(g, new THREE.BoxGeometry(0.052, 0.065, 0.1), M.glove, -0.005, -0.055, -0.28);
-  addLimb(g, M.sleeve, [0.01, -0.11, 0.05], [0.19, -0.42, 0.34], 0.055);
-  addLimb(g, M.sleeve, [-0.005, -0.06, -0.26], [-0.17, -0.43, 0.08], 0.055);
+  // --- hands + arms ---
+  const upperArms = [
+    ...addArm(g, M, [0.008, -0.1, 0.035], [0.19, -0.42, 0.34], [0.29, -0.70, 0.54], { thickness: 0.055, fingers: [0.008, -0.12, -0.01] }),
+    ...addArm(g, M, [-0.005, -0.055, -0.28], [-0.17, -0.43, 0.08], [-0.27, -0.70, 0.28], { thickness: 0.055, fingers: [-0.005, -0.025, -0.30] }),
+  ];
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.012, -0.52);
   g.add(muzzle);
-  return { group: g, muzzle, stock, stockZ: 0.1 };
+  return { group: g, muzzle, stock, stockZ: 0.03, upperArms };
 }
 
 function buildShotgun(M) {
   const g = new THREE.Group();
   addPart(g, new THREE.BoxGeometry(0.068, 0.09, 0.3), M.metal, 0, 0, -0.1);              // receiver
-  addPart(g, new THREE.CylinderGeometry(0.017, 0.017, 0.56, 10), M.dark, 0, 0.022, -0.52, Math.PI / 2); // barrel
-  addPart(g, new THREE.CylinderGeometry(0.014, 0.014, 0.44, 10), M.metal, 0, -0.018, -0.46, Math.PI / 2); // tube mag
-  const pump = addPart(g, new THREE.BoxGeometry(0.062, 0.062, 0.16), M.tan, 0, -0.018, -0.42);          // pump slide
-  const stock = addPart(g, new THREE.BoxGeometry(0.052, 0.085, 0.2), M.wood, 0, -0.035, 0.12, 0.12);   // stock
-  addPart(g, new THREE.BoxGeometry(0.044, 0.11, 0.06), M.polymer, 0, -0.09, 0.04, -0.3); // grip
-  addPart(g, new THREE.BoxGeometry(0.012, 0.045, 0.02), M.metal, 0, 0.0595, -0.78);       // bead sight
+  addPart(g, new THREE.BoxGeometry(0.004, 0.035, 0.07), M.dark, 0.035, 0.01, -0.08);     // ejection port
+  addPart(g, new THREE.BoxGeometry(0.02, 0.014, 0.05), M.dark, -0.038, 0.03, -0.02);     // charging handle
+  // barrel + heat shield ribs + tube mag
+  addPart(g, new THREE.CylinderGeometry(0.017, 0.017, 0.56, 10), M.dark, 0, 0.022, -0.52, Math.PI / 2);
+  addPart(g, new THREE.BoxGeometry(0.03, 0.01, 0.34), M.metal, 0, 0.045, -0.52);         // top rib
+  for (const sx of [-1, 1]) {
+    addPart(g, new THREE.BoxGeometry(0.008, 0.03, 0.34), M.metal, sx * 0.026, 0.022, -0.52);
+  }
+  addPart(g, new THREE.CylinderGeometry(0.014, 0.014, 0.44, 10), M.metal, 0, -0.018, -0.46, Math.PI / 2);
+  addPart(g, new THREE.CylinderGeometry(0.017, 0.017, 0.03, 10), M.dark, 0, -0.018, -0.69, Math.PI / 2); // mag cap
+  // pump group (slides during pump animation)
+  const pump = new THREE.Group();
+  pump.position.set(0, -0.018, -0.42);
+  g.add(pump);
+  addPart(pump, new THREE.BoxGeometry(0.062, 0.062, 0.16), M.tan, 0, 0, 0);
+  for (let i = 0; i < 3; i++) {
+    addPart(pump, new THREE.BoxGeometry(0.066, 0.066, 0.012), M.dark, 0, 0, -0.05 + i * 0.05);
+  }
+  // wood stock group with checkering panels
+  const stock = new THREE.Group();
+  stock.position.set(0, -0.035, 0.02);
+  stock.rotation.x = 0.12;
+  g.add(stock);
+  addPart(stock, new THREE.BoxGeometry(0.052, 0.085, 0.2), M.wood, 0, 0, 0.1);
+  addPart(stock, new THREE.BoxGeometry(0.056, 0.05, 0.08), M.dark, 0, -0.005, 0.08);     // checkering panel
+  addPart(stock, new THREE.BoxGeometry(0.056, 0.095, 0.02), M.rubber, 0, -0.005, 0.21);  // buttpad
+  // grip + trigger guard
+  addPart(g, new THREE.BoxGeometry(0.044, 0.11, 0.06), M.polymer, 0, -0.09, 0.04, -0.3);
+  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.06), M.dark, 0, -0.072, -0.01);
+  addPart(g, new THREE.BoxGeometry(0.006, 0.024, 0.008), M.metal, 0, -0.06, -0.005, 0.3);
+  // bead sight (height preserved)
+  addPart(g, new THREE.BoxGeometry(0.012, 0.045, 0.02), M.metal, 0, 0.0595, -0.78);
   addPart(g, new THREE.SphereGeometry(0.007, 6, 6), M.tritium, 0, 0.075, -0.78);
   // shell holder on receiver
   for (let i = 0; i < 3; i++) {
     addPart(g, new THREE.CylinderGeometry(0.011, 0.011, 0.05, 8), M.shell, 0.045, 0.01, -0.02 - i * 0.05, 0, 0, Math.PI / 2);
   }
-  addPart(g, new THREE.BoxGeometry(0.05, 0.075, 0.1), M.glove, 0.008, -0.105, 0.05, -0.3);
-  addPart(g, new THREE.BoxGeometry(0.058, 0.07, 0.12), M.glove, -0.005, -0.055, -0.42);
-  addLimb(g, M.sleeve, [0.01, -0.11, 0.06], [0.20, -0.43, 0.36], 0.06);
-  addLimb(g, M.sleeve, [-0.005, -0.06, -0.4], [-0.18, -0.44, 0.0], 0.06);
+  // --- hands + arms ---
+  const upperArms = [
+    ...addArm(g, M, [0.008, -0.105, 0.05], [0.20, -0.43, 0.36], [0.30, -0.71, 0.56], { fingers: [0.008, -0.125, 0.0] }),
+    ...addArm(g, M, [-0.005, -0.055, -0.42], [-0.18, -0.44, 0.0], [-0.28, -0.71, 0.20], { fingers: [-0.005, -0.025, -0.44] }),
+  ];
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.022, -0.82);
   g.add(muzzle);
-  return { group: g, muzzle, pump, stock, stockZ: 0.12 };
+  return { group: g, muzzle, pump, stock, stockZ: 0.02, upperArms };
 }
 
 // ---------------------------------------------------------------------------
@@ -196,7 +342,7 @@ export class WeaponSystem {
     this.viewFlashLight = new THREE.PointLight(0xffc070, 0, 3, 2);
     this.viewScene.add(this.viewFlashLight);
 
-    this.M = gunMaterials();
+    this.M = gunMaterials(effects.textures);
     this.models = {
       rifle: buildRifle(this.M),
       smg: buildSmg(this.M),
@@ -289,6 +435,15 @@ export class WeaponSystem {
 
   addGrenades(n) {
     this.grenades = Math.min(this.maxGrenades, this.grenades + n);
+  }
+
+  /** Partial reserve refill (ammo care packages). */
+  addReserve(frac = 0.5) {
+    for (const id of this.order) {
+      const max = WEAPON_DEFS[id].reserveMax;
+      this.reserve[id] = Math.min(max, this.reserve[id] + max * frac);
+    }
+    this.addGrenades(1);
   }
 
   resupply() {
@@ -666,6 +821,12 @@ export class WeaponSystem {
     if (model.stock) {
       model.stock.scale.z = Math.max(0.08, 1 - this.adsT * 1.15);
       model.stock.position.z = model.stockZ - this.adsT * 0.09;
+    }
+
+    // upper arms drop out of frame while aiming down sights
+    if (model.upperArms) {
+      const showUpper = this.adsT < 0.55;
+      for (const m of model.upperArms) m.visible = showUpper;
     }
 
     this.weaponRoot.position.set(px, py, pz);

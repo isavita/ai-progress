@@ -361,6 +361,39 @@ try {
   check('autopilot bot damages or kills enemies',
     bot.kills > 0 || bot.enemiesLeft === 0 || bot.enemyHp.some((h) => h < 100), JSON.stringify(bot));
 
+  // --- marksman enemy type ---
+  const marksman = await page.evaluate(() => {
+    const g = window.__DEADZONE__;
+    g.manager.clearEnemies();
+    const id = g.debug.spawnEnemy(6, 18, 'marksman');
+    const e = g.manager.enemies.find((x) => x.id === id);
+    const ok = !!e && e.type.id === 'marksman' && e.model.hitboxes.length === 3 && e.maxHp === 90;
+    const label = e ? e.type.label : null;
+    g.manager.clearEnemies();
+    return { ok, label };
+  });
+  check('marksman enemy type spawns with hitboxes', marksman.ok, JSON.stringify(marksman));
+
+  // --- care-package pickups ---
+  const pickup = await page.evaluate(() => {
+    const g = window.__DEADZONE__;
+    g.manager.clearEnemies();
+    g.debug.teleport(0, 24, 0);
+    g.player.health = 40;
+    const px = g.player.position.x, pz = g.player.position.z;
+    g.manager._dropPickup('health', { x: px, z: pz });
+    const before = g.manager.pickups.length;
+    g.debug.step(0.5);
+    const after = g.manager.pickups.length;
+    const hp = g.player.health;
+    g.weapons.reserve.rifle = 10;
+    g.manager._dropPickup('ammo', { x: g.player.position.x, z: g.player.position.z });
+    g.debug.step(0.5);
+    return { before, after, hp, reserve: g.weapons.reserve.rifle, left: g.manager.pickups.length };
+  });
+  check('health pickup heals the player', pickup.before === 1 && pickup.after === 0 && pickup.hp > 40, JSON.stringify(pickup));
+  check('ammo pickup refills reserve', pickup.reserve > 10 && pickup.left === 0, JSON.stringify(pickup));
+
   // --- manual frame stepping (video recorder path) ---
   const frame = await page.evaluate(() => {
     const g = window.__DEADZONE__;
@@ -376,6 +409,9 @@ try {
   check('no runtime errors during functional pass', realErrors.length === 0, realErrors.join(' | '));
 
   // ================= visual pass =================
+  // close the functional page first — two SwiftShader pages rendering at
+  // once starve each other and the second boot can exceed its timeout
+  await page.close();
   console.log('\n--- visual pass (screenshots) ---');
   const page2 = await browser.newPage({ viewport: { width: 800, height: 450 } });
   const errors2 = [];
@@ -384,7 +420,7 @@ try {
   const shot = (name) => page2.screenshot({ path: path.join(SHOTS, name), timeout: 120000 });
 
   await page2.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-  await page2.waitForFunction(() => window.__DEADZONE__ && window.__DEADZONE__.state === 'menu', null, { timeout: 90000, polling: 250 });
+  await page2.waitForFunction(() => window.__DEADZONE__ && window.__DEADZONE__.state === 'menu', null, { timeout: 150000, polling: 250 });
   await sleep(2500);
   await shot('menu.png');
 
