@@ -333,6 +333,19 @@ body.cine #fps { display: none; }
 }
 #grenade-num { font-size: 18px; font-weight: bold; color: #fff; }
 #grenade-label { font-size: 10px; letter-spacing: 2px; color: var(--amber); }
+.grenade-icon.smoke {
+  background: #7a8a99;
+  border-color: #a8bccd;
+  border-radius: 3px;
+  margin-left: 10px;
+}
+.grenade-icon.smoke::before {
+  background: #a8bccd;
+  left: 2px;
+  width: 8px;
+}
+#smoke-num { font-size: 18px; font-weight: bold; color: #fff; }
+#smoke-label { font-size: 10px; letter-spacing: 2px; color: #9fc4e8; }
 
 /* --- ammo --- */
 #ammo-wrap {

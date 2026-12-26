@@ -18,6 +18,7 @@ export class HUD {
       healthNum: document.getElementById('health-num'),
       healthIcon: document.getElementById('health-icon'),
       grenadeNum: document.getElementById('grenade-num'),
+      smokeNum: document.getElementById('smoke-num'),
       ammoMag: document.getElementById('ammo-mag'),
       ammoReserve: document.getElementById('ammo-reserve'),
       weaponName: document.getElementById('weapon-name'),
@@ -305,6 +306,7 @@ export class HUD {
     this.el.weaponName.textContent = w.name;
     this.el.fireMode.textContent = w.fireMode;
     this.el.grenadeNum.textContent = w.grenades;
+    if (this.el.smokeNum) this.el.smokeNum.textContent = w.smoke ?? 0;
 
     // weapon slots
     const slotKey = w.slots.map((sl) => `${sl.id}${sl.active}${sl.ammo}`).join('|');

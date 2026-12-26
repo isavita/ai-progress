@@ -54,6 +54,7 @@ export class Game {
     this.lastDamageSource = null;
     this.lastAttackerLabel = 'HOSTILE';
     this.pendingExplosions = [];
+    this.smokeClouds = [];
     this._heartbeatTimer = 0;
     this._musicTimer = 0;
     this.reduceShake = false;
@@ -132,6 +133,7 @@ export class Game {
         raycastEnemies: (o, d, max) => this.manager.raycastEnemies(o, d, max),
         damageEnemy: (e, amt, part, point, dir, id) => this.manager.damageEnemy(e, amt, part, point, dir, id),
         explode: (pos, opts) => this.explode(pos, opts),
+        smokeBurst: (pos) => this.smokeBurst(pos),
         damageBarrel: (b, amt, point) => this.damageBarrel(b, amt, point),
         onHit: (info) => this.onWeaponHit(info),
         onShotFired: (pos, id) => this.onPlayerShotFired(pos, id),
@@ -148,6 +150,7 @@ export class Game {
       effects: this.effects,
       player: this.player,
       textures: this.textures,
+      smokeClouds: this.smokeClouds,
       spawnPoints: this.map.spawnPoints,
       onEnemyKilled: (enemy, info) => this.onEnemyKilled(enemy, info),
       onBarrelDamaged: (b, amt, point) => this.damageBarrel(b, amt, point),
@@ -229,6 +232,7 @@ export class Game {
     this.deaths = 0;
     this.runTime = 0;
     this.pendingExplosions.length = 0;
+    this.clearSmoke();
     this.player.reset(this.map.playerSpawn);
     this.weapons.resetLoadout();
     this.weapons.weaponRoot.visible = true;
@@ -257,6 +261,7 @@ export class Game {
     this.combo = 1;
     this.comboTimer = 0;
     this.pendingExplosions.length = 0;
+    this.clearSmoke();
     this.hud.reset();
     this.hud.show();
     this.menus.hideAll();
@@ -299,6 +304,7 @@ export class Game {
     this.manager.wave = 0;
     this.manager.waveActive = false;
     this.weapons.weaponRoot.visible = false;
+    this.clearSmoke();
     this.menuT = 0;
     this.menus.show('menu');
   }
@@ -436,6 +442,80 @@ export class Game {
     }
   }
 
+  // --- smoke grenades ----------------------------------------------------------
+
+  /** Pop a smoke canister: billowing sprites + a LOS-blocking cloud volume. */
+  smokeBurst(pos) {
+    const tex = this.textures.sprite('smoke');
+    const puffs = [];
+    for (let i = 0; i < 26; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: tex, color: 0xe8ecf2, transparent: true, opacity: 0, depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 1.1;
+      sp.position.set(pos.x + Math.cos(a) * r, pos.y + 0.3 + Math.random() * 1.0, pos.z + Math.sin(a) * r);
+      const s = 2.2 + Math.random() * 1.8;
+      sp.scale.set(s, s, 1);
+      this.scene.add(sp);
+      puffs.push({
+        sprite: sp, mat,
+        vel: new THREE.Vector3(
+          Math.cos(a) * (0.5 + Math.random() * 0.8),
+          0.35 + Math.random() * 0.5,
+          Math.sin(a) * (0.5 + Math.random() * 0.8)
+        ),
+        baseScale: s,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+    this.smokeClouds.push({
+      pos: pos.clone(),
+      center: pos.clone().setY(pos.y + 1.6),
+      radius: 1.6, maxRadius: 4.6,
+      life: 14, maxLife: 14, age: 0, puffs,
+    });
+    this.audio.smokePop(this.audio.spatial(pos, this.player));
+  }
+
+  updateSmoke(dt) {
+    for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
+      const c = this.smokeClouds[i];
+      c.life -= dt;
+      c.age += dt;
+      c.radius = c.maxRadius * clamp(0.35 + c.age / 2.5, 0, 1);
+      c.center.set(c.pos.x, c.pos.y + 1.6 + c.age * 0.12, c.pos.z);
+      const fadeIn = clamp(c.age / 0.8, 0, 1);
+      const fadeOut = clamp(c.life / 3.5, 0, 1);
+      const opacity = 0.85 * fadeIn * fadeOut;
+      for (const p of c.puffs) {
+        p.sprite.position.addScaledVector(p.vel, dt);
+        p.vel.multiplyScalar(Math.exp(-0.35 * dt));
+        const s = p.baseScale * (1 + c.age * 0.22);
+        p.sprite.scale.set(s, s, 1);
+        p.mat.opacity = opacity * (0.75 + 0.25 * Math.sin(c.age * 1.7 + p.phase));
+      }
+      if (c.life <= 0) {
+        for (const p of c.puffs) {
+          this.scene.remove(p.sprite);
+          p.mat.dispose();
+        }
+        this.smokeClouds.splice(i, 1);
+      }
+    }
+  }
+
+  clearSmoke() {
+    for (const c of this.smokeClouds) {
+      for (const p of c.puffs) {
+        this.scene.remove(p.sprite);
+        p.mat.dispose();
+      }
+    }
+    this.smokeClouds.length = 0;
+  }
+
   damageBarrel(barrel, amount, point) {
     if (!barrel || !barrel.alive) return;
     barrel.health -= amount;
@@ -561,6 +641,7 @@ export class Game {
     this.manager.update(dt);
     this.map.update(dt, this.time);
     this.effects.update(dt);
+    this.updateSmoke(dt);
 
     // combo decay
     if (this.comboTimer > 0) {

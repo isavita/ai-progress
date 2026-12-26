@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { clamp, damp, lerp, rand } from '../core/utils.js';
+import { SUN_DIR } from '../world/environment.js';
 
 export const WEAPON_DEFS = {
   rifle: {
@@ -53,13 +54,22 @@ function gunMaterials(textures) {
   const wear = textures ? textures.get('gunmetal', 1, 1) : null;
   const camo = textures ? textures.get('camo', 1, 1, 'green') : null;
   return {
-    metal: new THREE.MeshStandardMaterial({
-      color: wear ? 0xffffff : 0x343941, map: wear, metalness: 0.65, roughness: 0.38,
+    // clearcoated physical materials give machined metal / polymer their sheen
+    metal: new THREE.MeshPhysicalMaterial({
+      color: wear ? 0xffffff : 0x343941, map: wear, metalness: 0.75, roughness: 0.32,
+      clearcoat: 0.55, clearcoatRoughness: 0.28,
     }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x1d1f24, metalness: 0.45, roughness: 0.55 }),
-    polymer: new THREE.MeshStandardMaterial({ color: 0x26282d, metalness: 0.15, roughness: 0.82 }),
+    dark: new THREE.MeshPhysicalMaterial({
+      color: 0x1d1f24, metalness: 0.5, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4,
+    }),
+    polymer: new THREE.MeshPhysicalMaterial({
+      color: 0x26282d, metalness: 0.1, roughness: 0.72, clearcoat: 0.25, clearcoatRoughness: 0.6,
+      sheen: 0.4, sheenColor: new THREE.Color(0x3a3f48), sheenRoughness: 0.8,
+    }),
     tan: new THREE.MeshStandardMaterial({ color: 0x8a7a58, metalness: 0.2, roughness: 0.7 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x5e4a32, metalness: 0.1, roughness: 0.8 }),
+    wood: new THREE.MeshPhysicalMaterial({
+      color: 0x5e4a32, metalness: 0.05, roughness: 0.55, clearcoat: 0.5, clearcoatRoughness: 0.35,
+    }),
     glove: new THREE.MeshStandardMaterial({ color: 0x2e2a26, metalness: 0.05, roughness: 0.95 }),
     sleeve: new THREE.MeshStandardMaterial({
       color: camo ? 0x8a8a8a : 0x3a3f32, map: camo, metalness: 0.05, roughness: 0.95,
@@ -67,6 +77,10 @@ function gunMaterials(textures) {
     tritium: new THREE.MeshStandardMaterial({ color: 0x113311, emissive: 0x66ff88, emissiveIntensity: 2.4 }),
     shell: new THREE.MeshStandardMaterial({ color: 0xa03028, metalness: 0.4, roughness: 0.5 }),
     rubber: new THREE.MeshStandardMaterial({ color: 0x141416, metalness: 0.0, roughness: 0.95 }),
+    lens: new THREE.MeshPhysicalMaterial({
+      color: 0x0a1a2a, metalness: 0.9, roughness: 0.08, clearcoat: 1.0,
+      emissive: 0x1a3a5a, emissiveIntensity: 0.35,
+    }),
   };
 }
 
@@ -188,6 +202,22 @@ function buildRifle(M) {
   addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.06), M.dark, 0, -0.078, -0.02);
   addPart(g, new THREE.BoxGeometry(0.008, 0.03, 0.008), M.dark, 0, -0.062, -0.05);
   addPart(g, new THREE.BoxGeometry(0.006, 0.025, 0.008), M.metal, 0, -0.066, -0.015, 0.3);
+  // receiver pins + takedown marks
+  for (const pz of [-0.02, -0.24]) {
+    addPart(g, new THREE.CylinderGeometry(0.005, 0.005, 0.074, 6), M.dark, 0, -0.01, pz, 0, 0, Math.PI / 2);
+  }
+  // rail covers on the top rail
+  for (let i = 0; i < 3; i++) {
+    addPart(g, new THREE.BoxGeometry(0.03, 0.014, 0.05), M.polymer, 0, 0.058, -0.10 - i * 0.09);
+  }
+  // tactical light module on the right handguard rail
+  addPart(g, new THREE.BoxGeometry(0.028, 0.032, 0.07), M.dark, 0.042, -0.005, -0.38);
+  addPart(g, new THREE.CylinderGeometry(0.014, 0.016, 0.02, 10), M.lens, 0.042, -0.005, -0.425, Math.PI / 2);
+  addPart(g, new THREE.BoxGeometry(0.01, 0.014, 0.02), M.metal, 0.042, 0.014, -0.36); // pressure switch
+  // sling: strap from stock swivel to handguard swivel + loops
+  addPart(g, new THREE.BoxGeometry(0.014, 0.006, 0.5), M.dark, -0.036, -0.075, -0.18, 0.06, 0, 0.04);
+  addPart(g, new THREE.BoxGeometry(0.02, 0.03, 0.012), M.metal, -0.03, -0.06, 0.16);   // stock swivel
+  addPart(g, new THREE.BoxGeometry(0.02, 0.03, 0.012), M.metal, -0.033, -0.05, -0.44); // handguard swivel
   // --- sights (heights preserved for ADS alignment) ---
   addPart(g, new THREE.BoxGeometry(0.044, 0.014, 0.026), M.dark, 0, 0.066, -0.04);
   addPart(g, new THREE.BoxGeometry(0.011, 0.054, 0.024), M.dark, -0.0165, 0.093, -0.04);
@@ -244,6 +274,10 @@ function buildSmg(M) {
   }
   addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.05), M.dark, 0, -0.068, -0.03);       // trigger guard
   addPart(g, new THREE.BoxGeometry(0.006, 0.022, 0.008), M.metal, 0, -0.058, -0.025, 0.3);
+  // side light module + sling loop
+  addPart(g, new THREE.BoxGeometry(0.024, 0.028, 0.06), M.dark, -0.036, -0.005, -0.26);
+  addPart(g, new THREE.CylinderGeometry(0.012, 0.014, 0.018, 10), M.lens, -0.036, -0.005, -0.30, Math.PI / 2);
+  addPart(g, new THREE.BoxGeometry(0.016, 0.026, 0.012), M.metal, 0.03, -0.05, 0.14);
   // --- sights (heights preserved) ---
   addPart(g, new THREE.BoxGeometry(0.04, 0.012, 0.024), M.dark, 0, 0.06, -0.02);
   addPart(g, new THREE.BoxGeometry(0.01, 0.046, 0.022), M.dark, -0.015, 0.083, -0.02);
@@ -303,6 +337,10 @@ function buildShotgun(M) {
   for (let i = 0; i < 3; i++) {
     addPart(g, new THREE.CylinderGeometry(0.011, 0.011, 0.05, 8), M.shell, 0.045, 0.01, -0.02 - i * 0.05, 0, 0, Math.PI / 2);
   }
+  // sling swivels + strap
+  addPart(g, new THREE.BoxGeometry(0.02, 0.03, 0.012), M.metal, -0.03, -0.07, 0.16);
+  addPart(g, new THREE.BoxGeometry(0.02, 0.03, 0.012), M.metal, -0.032, -0.05, -0.5);
+  addPart(g, new THREE.BoxGeometry(0.014, 0.006, 0.62), M.dark, -0.036, -0.085, -0.18, 0.05, 0, 0.04);
   // --- hands + arms ---
   const upperArms = [
     ...addArm(g, M, [0.008, -0.105, 0.05], [0.20, -0.43, 0.36], [0.30, -0.71, 0.56], { fingers: [0.008, -0.125, 0.0] }),
@@ -336,6 +374,7 @@ export class WeaponSystem {
     const key = new THREE.DirectionalLight(0xffe0b8, 2.2);
     key.position.set(-0.5, 1, 0.6);
     this.viewScene.add(key);
+    this.viewKeyLight = key; // direction synced with the world sun each frame
     const rim = new THREE.DirectionalLight(0x88aaff, 0.7);
     rim.position.set(0.8, 0.4, -1);
     this.viewScene.add(rim);
@@ -404,10 +443,18 @@ export class WeaponSystem {
     this.grenades = 2;
     this.maxGrenades = 3;
     this.grenadeCooldown = 0;
+    this.smokeGrenades = 2;
+    this.maxSmokeGrenades = 3;
+    this.smokeCooldown = 0;
     this.grenadeProjectiles = [];
     this.grenadeGeo = new THREE.SphereGeometry(0.09, 10, 8);
     this.grenadeMat = new THREE.MeshStandardMaterial({
       color: 0x2e3327, metalness: 0.5, roughness: 0.5, emissive: 0xff2200, emissiveIntensity: 0,
+    });
+    // smoke canister: slim cylinder with a colored band
+    this.smokeGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.16, 10);
+    this.smokeMat = new THREE.MeshStandardMaterial({
+      color: 0x8a9aa8, metalness: 0.6, roughness: 0.4, emissive: 0x88aaff, emissiveIntensity: 0,
     });
 
     this.stats = { shotsFired: 0, shotsHit: 0 };
@@ -437,6 +484,10 @@ export class WeaponSystem {
     this.grenades = Math.min(this.maxGrenades, this.grenades + n);
   }
 
+  addSmokeGrenades(n) {
+    this.smokeGrenades = Math.min(this.maxSmokeGrenades, this.smokeGrenades + n);
+  }
+
   /** Partial reserve refill (ammo care packages). */
   addReserve(frac = 0.5) {
     for (const id of this.order) {
@@ -452,6 +503,7 @@ export class WeaponSystem {
       this.ammo[id] = WEAPON_DEFS[id].magSize;
     }
     this.addGrenades(1);
+    this.addSmokeGrenades(1);
   }
 
   resetLoadout() {
@@ -460,6 +512,7 @@ export class WeaponSystem {
       this.reserve[id] = WEAPON_DEFS[id].reserveMax;
     }
     this.grenades = 2;
+    this.smokeGrenades = 2;
     this.stats = { shotsFired: 0, shotsHit: 0 };
     for (const g of this.grenadeProjectiles) {
       this.ctx.scene.remove(g.mesh);
@@ -526,6 +579,7 @@ export class WeaponSystem {
     }
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
     this.grenadeCooldown = Math.max(0, this.grenadeCooldown - dt);
+    this.smokeCooldown = Math.max(0, this.smokeCooldown - dt);
     this.sprintBlockTimer = Math.max(0, this.sprintBlockTimer - dt);
 
     // --- ADS ---
@@ -551,6 +605,10 @@ export class WeaponSystem {
     // --- grenade ---
     if (input.pressed('grenade') && this.grenadeCooldown <= 0 && this.grenades > 0 && this.state === 'idle') {
       this._throwGrenade();
+    }
+    // --- smoke grenade ---
+    if (input.pressed('smoke') && this.smokeCooldown <= 0 && this.smokeGrenades > 0 && this.state === 'idle') {
+      this._throwSmoke();
     }
 
     // --- ammo trickle regen (keeps arena flow going) ---
@@ -699,11 +757,35 @@ export class WeaponSystem {
     vel.x += this.player.velocity.x * 0.5;
     vel.z += this.player.velocity.z * 0.5;
     this.grenadeProjectiles.push({
+      kind: 'frag',
       mesh,
       body: { pos: pos.clone(), vel, radius: 0.09, restitution: 0.42, friction: 0.66 },
       fuse: GRENADE_FUSE,
     });
     this.kickRotVel += 3;
+  }
+
+  _throwSmoke() {
+    this.smokeGrenades--;
+    this.smokeCooldown = 1.0;
+    this.audio.grenadePin();
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const pos = this.camera.position.clone().addScaledVector(dir, 0.5).add(new THREE.Vector3(0, -0.1, 0));
+    const mesh = new THREE.Mesh(this.smokeGeo, this.smokeMat.clone());
+    mesh.position.copy(pos);
+    mesh.castShadow = true;
+    this.ctx.scene.add(mesh);
+    const vel = dir.clone().multiplyScalar(13);
+    vel.y += 3.6;
+    vel.x += this.player.velocity.x * 0.5;
+    vel.z += this.player.velocity.z * 0.5;
+    this.grenadeProjectiles.push({
+      kind: 'smoke',
+      mesh,
+      body: { pos: pos.clone(), vel, radius: 0.06, restitution: 0.35, friction: 0.6 },
+      fuse: 1.6,
+    });
+    this.kickRotVel += 2;
   }
 
   _updateGrenades(dt) {
@@ -718,12 +800,16 @@ export class WeaponSystem {
         this.audio.grenadeBounce(clamp(impact / 8, 0.2, 1), this.audio.spatial(g.body.pos, this.player));
       }
       // blink faster as the fuse runs out
-      const blinkRate = lerp(4, 22, 1 - g.fuse / GRENADE_FUSE);
+      const blinkRate = lerp(4, 22, 1 - g.fuse / (g.kind === 'smoke' ? 1.6 : GRENADE_FUSE));
       g.mesh.material.emissiveIntensity = Math.max(0, Math.sin(this.time * blinkRate)) * 3;
       if (g.fuse <= 0) {
-        this.ctx.explode(g.body.pos.clone(), {
-          radius: GRENADE_RADIUS, damage: GRENADE_DAMAGE, source: 'player', kind: 'grenade',
-        });
+        if (g.kind === 'smoke') {
+          this.ctx.smokeBurst(g.body.pos.clone());
+        } else {
+          this.ctx.explode(g.body.pos.clone(), {
+            radius: GRENADE_RADIUS, damage: GRENADE_DAMAGE, source: 'player', kind: 'grenade',
+          });
+        }
         this.ctx.scene.remove(g.mesh);
         g.mesh.material.dispose();
         this.grenadeProjectiles.splice(i, 1);
@@ -830,7 +916,16 @@ export class WeaponSystem {
     }
 
     this.weaponRoot.position.set(px, py, pz);
+    rotZ += p._roll * 0.6; // inherit a little of the camera strafe roll
     this.weaponRoot.rotation.set(rotX, rotY, rotZ);
+
+    // sync the viewmodel key light with the world sun (rotated into camera space)
+    if (this.viewKeyLight) {
+      const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+      const lx = SUN_DIR.x * cy - SUN_DIR.z * sy;
+      const lz = SUN_DIR.x * sy + SUN_DIR.z * cy;
+      this.viewKeyLight.position.set(lx * 2, Math.max(SUN_DIR.y, 0.25) * 2 + 0.4, lz * 2);
+    }
 
     // muzzle flash sprite follows the muzzle
     if (this._flashLife > 0) {
@@ -873,6 +968,7 @@ export class WeaponSystem {
       adsT: this.adsT,
       spread: this.currentSpread,
       grenades: this.grenades,
+      smoke: this.smokeGrenades,
       fireMode: d.auto ? 'AUTO' : 'PUMP',
       slots: this.order.map((id) => ({
         id,

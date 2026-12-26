@@ -289,6 +289,18 @@ export class AudioEngine {
     this._osc('sine', 3200, t + 0.02, 0.18, this.sfxBus, { peak: 0.05, freqEnd: 2600 });
   }
 
+  /** Smoke canister pop + long hissing discharge. */
+  smokePop(spatial = {}) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const out = this._spatialOut(spatial);
+    this._noiseBurst(t, 0.12, out, { type: 'lowpass', freq: 900, peak: 0.5, freqEnd: 200 });
+    this._osc('sine', 140, t, 0.15, out, { peak: 0.25, freqEnd: 60 });
+    // hiss: filtered noise with a long decay
+    this._noiseBurst(t + 0.05, 2.6, out, { type: 'highpass', freq: 2400, peak: 0.10, attack: 0.15, freqEnd: 1200 });
+    this._noiseBurst(t + 0.05, 3.2, out, { type: 'bandpass', freq: 700, q: 0.6, peak: 0.08, attack: 0.3, freqEnd: 400 });
+  }
+
   meleeSwing() {
     if (!this.ready) return;
     const t = this.ctx.currentTime;

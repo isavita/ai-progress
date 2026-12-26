@@ -28,6 +28,7 @@ export class EnemyManager {
       effects: ctx.effects,
       player: ctx.player,
       textures: ctx.textures,
+      smokeClouds: ctx.smokeClouds,
       manager: this,
       time: 0,
     };

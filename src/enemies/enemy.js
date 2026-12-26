@@ -50,6 +50,23 @@ export const ENEMY_TYPES = {
 
 let _enemyId = 0;
 
+/** True when a smoke cloud blocks the segment a->b (segment-sphere test). */
+function smokeBlocksSegment(a, b, clouds) {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+  const len2 = abx * abx + aby * aby + abz * abz;
+  if (len2 < 0.0001) return false;
+  for (const c of clouds) {
+    if (c.radius < 1.2) continue;
+    const cx = c.center.x - a.x, cy = c.center.y - a.y, cz = c.center.z - a.z;
+    let t = (cx * abx + cy * aby + cz * abz) / len2;
+    t = clamp(t, 0, 1);
+    const dx = cx - abx * t, dy = cy - aby * t, dz = cz - abz * t;
+    const r = c.radius * 0.8;
+    if (dx * dx + dy * dy + dz * dz < r * r) return true;
+  }
+  return false;
+}
+
 // --- geometry merging helper -------------------------------------------------
 
 /** Collects geometries per material inside one animated joint, merges at build. */
@@ -226,7 +243,10 @@ function buildSoldierTemplate(type, textures) {
     sb.build(shin);
   }
 
-  // --- torso (static) ---
+  // --- torso group (twists during walk; carries head + arms) ---
+  const torso = new THREE.Group();
+  torso.name = 'torso';
+  g.add(torso);
   const tb = new PartBuilder();
   tb.box(0.36, 0.16, 0.24, M.uniform, 0, 0.99, 0);                    // pelvis
   tb.box(0.38, 0.07, 0.26, M.dark, 0, 1.07, 0);                       // belt
@@ -256,13 +276,13 @@ function buildSoldierTemplate(type, textures) {
   if (marksman) {
     tb.box(0.10, 0.14, 0.06, M.dark, 0.18, 1.36, -0.17);              // spotter radio
   }
-  tb.build(g);
+  tb.build(torso);
 
   // --- head ---
   const head = new THREE.Group();
   head.name = 'head';
   head.position.set(0, 1.56, 0);
-  g.add(head);
+  torso.add(head);
   const hb = new PartBuilder();
   hb.cyl(0.05, 0.06, 0.08, 8, M.skin, 0, -0.03, 0);                   // neck
   hb.box(0.19, 0.20, 0.20, M.dark, 0, 0.08, 0);                       // balaclava head
@@ -291,7 +311,7 @@ function buildSoldierTemplate(type, textures) {
     const arm = new THREE.Group();
     arm.name = side < 0 ? 'armL' : 'armR';
     arm.position.set(side * 0.28, 1.42, 0);
-    g.add(arm);
+    torso.add(arm);
     const ab = new PartBuilder();
     ab.sphere(0.075, M.uniform, 0, 0, 0);                             // shoulder
     ab.box(0.12, 0.24, 0.14, M.uniform, 0, -0.14, 0);                 // upper arm
@@ -372,6 +392,14 @@ function instantiateSoldier(type, textures) {
       o.material = matMap.get(o.material);
     }
   });
+  // subtle per-enemy variation so squads don't look cloned
+  for (const [src, c] of matMap) {
+    if (src.userData.flash && c.color) {
+      const v = 0.9 + Math.random() * 0.2;
+      c.color.multiplyScalar(v);
+      if (c.emissive && c.emissiveIntensity > 0) c.emissiveIntensity *= 0.8 + Math.random() * 0.4;
+    }
+  }
   const get = (n) => group.getObjectByName(n);
   const hitboxes = [];
   group.traverse((o) => { if (o.userData.part) hitboxes.push(o); });
@@ -379,6 +407,7 @@ function instantiateSoldier(type, textures) {
     group,
     flashMats,
     mats: [...matMap.values()],
+    torso: get('torso'),
     legL: get('legL'), legR: get('legR'),
     shinL: get('shinL'), shinR: get('shinR'),
     armL: get('armL'), armR: get('armR'),
@@ -560,6 +589,10 @@ export class Enemy {
       const inFov = dot > 0.2 || dist < 4; // ~156° cone, plus close awareness
       if (inFov) {
         sees = this.ctx.physics.lineOfSight(eye, target);
+        // smoke grenades block vision even when geometry is clear
+        if (sees && this.ctx.smokeClouds && this.ctx.smokeClouds.length > 0) {
+          sees = !smokeBlocksSegment(eye, target, this.ctx.smokeClouds);
+        }
       }
     }
     if (sees) {
@@ -858,6 +891,12 @@ export class Enemy {
     this.hp -= amount;
     this.flinchT = part === 'head' ? 0.25 : 0.14;
     this.flashT = 0.18;
+    // knockback impulse along the shot direction (decays via movement damping)
+    if (dir) {
+      const k = clamp(amount * 0.035, 0.4, 2.2) * (part === 'head' ? 1.4 : 1);
+      this.velocity.x += dir.x * k;
+      this.velocity.z += dir.z * k;
+    }
     if (!this.canSeePlayer) {
       this.lastKnownPos = { x: this.ctx.player.position.x, z: this.ctx.player.position.z };
       if (this.state === 'patrol') this._setState('search');
@@ -880,6 +919,47 @@ export class Enemy {
     this.flashT = 0;
     for (const m of this.model.flashMats) m.emissive.setRGB(0, 0, 0);
     for (const hb of this.model.hitboxes) hb.userData.enemy = null;
+
+    // drop the weapon: hide the held gun, spawn a static one on the ground
+    this.model.gun.visible = false;
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x26282e, roughness: 0.45, metalness: 0.75 });
+    const dropped = new THREE.Group();
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.34), gunMat);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.3, 6), gunMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.02, 0.3);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.07), gunMat);
+    mag.position.set(0, -0.1, 0.05);
+    mag.rotation.x = 0.3;
+    dropped.add(receiver, barrel, mag);
+    const side = Math.random() > 0.5 ? 1 : -1;
+    dropped.position.set(
+      this.position.x + Math.sin(this.yaw) * 0.5 + side * 0.3,
+      0.07,
+      this.position.z + Math.cos(this.yaw) * 0.5 + side * 0.2
+    );
+    dropped.rotation.set(Math.PI / 2, rand(0, Math.PI * 2), 0); // lying on its side
+    dropped.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    this.ctx.scene.add(dropped);
+    this.droppedGun = dropped;
+    this.droppedGunMat = gunMat;
+
+    // blood pool decal under the body
+    if (this.ctx.textures) {
+      const poolMat = new THREE.MeshBasicMaterial({
+        map: this.ctx.textures.sprite('blood'), transparent: true, opacity: 0.8,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+      });
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), poolMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.rotation.z = rand(0, Math.PI * 2);
+      pool.position.set(this.position.x, 0.03, this.position.z);
+      pool.scale.setScalar(0.5);
+      this.ctx.scene.add(pool);
+      this.bloodPool = pool;
+      this.bloodPoolMat = poolMat;
+    }
+
     this.ctx.manager.onEnemyKilled(this, { headshot });
   }
 
@@ -900,8 +980,19 @@ export class Enemy {
     m.foreL.rotation.x = damp(m.foreL.rotation.x, 0.3, 6, dt);
     m.foreR.rotation.x = damp(m.foreR.rotation.x, 0.15, 6, dt);
     m.head.rotation.z = damp(m.head.rotation.z, this.deathDir * 0.4, 5, dt);
+    m.head.rotation.y = damp(m.head.rotation.y, this.deathDir * 0.5, 4, dt);
+    if (m.torso) m.torso.rotation.y = damp(m.torso.rotation.y, this.deathDir * 0.25, 4, dt);
+    // blood pool spreads then fades with the corpse
+    if (this.bloodPool) {
+      const grow = Math.min(1, this.deathT / 1.5);
+      this.bloodPool.scale.setScalar(0.5 + grow * 0.7);
+      if (this.deathT > 3.5) {
+        this.bloodPoolMat.opacity = Math.max(0, 0.8 * (1 - (this.deathT - 3.5) / 1.5));
+      }
+    }
     if (this.deathT > 3.5) {
       this.group.position.y -= dt * 0.5;
+      if (this.droppedGun) this.droppedGun.position.y -= dt * 0.5;
       if (this.deathT > 5) this.removeMe = true;
     }
   }
@@ -925,6 +1016,20 @@ export class Enemy {
 
     // torso bob + slight forward lean when moving fast
     this.group.position.y = this.position.y + (moving ? Math.abs(Math.sin(this.walkPhase)) * 0.03 : 0);
+
+    // torso counter-twist during walk + head tracking the player when visible
+    if (m.torso) {
+      m.torso.rotation.y = damp(m.torso.rotation.y, moving ? Math.sin(this.walkPhase) * 0.07 : 0, 8, dt);
+    }
+    let headYawTarget = 0;
+    if (this.canSeePlayer && this.ctx.player.alive) {
+      const dx = this.ctx.player.position.x - this.position.x;
+      const dz = this.ctx.player.position.z - this.position.z;
+      const worldYaw = Math.atan2(dx, dz);
+      const bodyYaw = this.yaw + (m.torso ? m.torso.rotation.y : 0);
+      headYawTarget = clamp(angleDelta(bodyYaw, worldYaw), -0.7, 0.7);
+    }
+    m.head.rotation.y = damp(m.head.rotation.y, headYawTarget, 6, dt);
 
     // arms
     if (aiming) {
@@ -967,5 +1072,16 @@ export class Enemy {
         o.material.dispose();
       }
     });
+    // dropped weapon + blood pool are per-enemy
+    if (this.droppedGun) {
+      this.ctx.scene.remove(this.droppedGun);
+      this.droppedGun.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      if (this.droppedGunMat) this.droppedGunMat.dispose();
+    }
+    if (this.bloodPool) {
+      this.ctx.scene.remove(this.bloodPool);
+      this.bloodPool.geometry.dispose();
+      if (this.bloodPoolMat) this.bloodPoolMat.dispose();
+    }
   }
 }

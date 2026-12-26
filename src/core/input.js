@@ -24,6 +24,7 @@ export const DEFAULT_BINDINGS = {
   weapon3: ['Digit3'],
   lastWeapon: ['KeyQ'],
   grenade: ['KeyG'],
+  smoke: ['KeyT'],
   melee: ['KeyV'],
   scoreboard: ['Tab'],
   pause: ['Escape'],

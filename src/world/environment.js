@@ -70,7 +70,7 @@ export const MOON_DIR = new THREE.Vector3(0.52, 0.42, 0.38).normalize();
 const _camDir = new THREE.Vector3();
 
 export function createEnvironment(scene, renderer, quality = 'high', textures = null) {
-  scene.fog = new THREE.Fog(0xb07f56, 45, 300);
+  scene.fog = new THREE.Fog(0xb07f56, 50, 340);
 
   // --- sky dome ---
   const cloudTex = textures ? textures.get('clouds', 1, 1) : null;
@@ -102,7 +102,7 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
   sun.position.copy(SUN_DIR).multiplyScalar(120);
   sun.castShadow = true;
   const shadowSize = quality === 'high' ? 2048 : 1024;
-  const shadowExtent = quality === 'low' ? 40 : 56;
+  const shadowExtent = quality === 'high' ? 72 : quality === 'medium' ? 64 : 48;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.camera.left = -shadowExtent;
   sun.shadow.camera.right = shadowExtent;
@@ -264,7 +264,7 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
 
     // city spread across the northern arc (west -> north -> east)
     // (skip the elevated-highway corridor on the east side)
-    const inHighwayCorridor = (x, z) => Math.abs(x - 66) < 14 && Math.abs(z) > 85;
+    const inHighwayCorridor = (x, z) => Math.abs(x - 82) < 14 && Math.abs(z) > 85;
     const CITY_N = 46;
     for (let i = 0; i < CITY_N; i++) {
       const a = -2.95 + (i / CITY_N) * 2.8 + (rng() - 0.5) * 0.1;
@@ -335,10 +335,10 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
     const rustMat = new THREE.MeshStandardMaterial({ color: 0x5a4034, roughness: 0.9, metalness: 0.3 });
     const siloGeos = [];
     const chimneyGeos = [];
-    addBuilding(-62, -18, 22, 14, 9, 0, 0.3, indBuckets, indDetail);
-    addBuilding(80, -34, 18, 12, 8, 1, -0.2, indBuckets, indDetail);
-    addBuilding(-70, 30, 16, 12, 7.5, 0, 0.1, indBuckets, indDetail);
-    addBuilding(82, 36, 20, 13, 8.5, 2, 0.5, indBuckets, indDetail);
+    addBuilding(-78, -22, 22, 14, 9, 0, 0.3, indBuckets, indDetail);
+    addBuilding(96, -42, 18, 12, 8, 1, -0.2, indBuckets, indDetail);
+    addBuilding(-84, 36, 16, 12, 7.5, 0, 0.1, indBuckets, indDetail);
+    addBuilding(98, 44, 20, 13, 8.5, 2, 0.5, indBuckets, indDetail);
     const addSilo = (x, z, r, h) => {
       const body = new THREE.CylinderGeometry(r, r, h, 12);
       body.applyMatrix4(compose(x, h / 2, z));
@@ -347,13 +347,13 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
       top.applyMatrix4(compose(x, h + r * 0.4, z));
       siloGeos.push(top);
     };
-    addSilo(-58, 22, 2.8, 16);
-    addSilo(-53.5, 22, 2.8, 16);
-    addSilo(-55.7, 27, 2.8, 16);
-    addSilo(-60, -42, 3.2, 18);
-    addSilo(-65, -42, 3.2, 18);
+    addSilo(-72, 26, 2.8, 16);
+    addSilo(-67.5, 26, 2.8, 16);
+    addSilo(-69.7, 31, 2.8, 16);
+    addSilo(-74, -50, 3.2, 18);
+    addSilo(-79, -50, 3.2, 18);
     // chimney stacks with drifting smoke
-    for (const [cx, cz, ch] of [[-55, 8, 30], [74, -14, 34]]) {
+    for (const [cx, cz, ch] of [[-70, 10, 30], [90, -16, 34]]) {
       const stack = new THREE.CylinderGeometry(0.9, 1.4, ch, 8);
       stack.applyMatrix4(compose(cx, ch / 2, cz));
       chimneyGeos.push(stack);
@@ -377,7 +377,7 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
 
     // --- elevated highway with dusk traffic (east side, visible over the wall) --
     {
-      const HWX = 66, DECK_Y = 8.6, HALF_L = 160;
+      const HWX = 82, DECK_Y = 8.6, HALF_L = 160;
       const concreteMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4e, roughness: 0.95 });
       const deckGeos = [];
       // deck slab + guard rails
@@ -524,7 +524,7 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
     },
     setQuality(q) {
       const size = q === 'high' ? 2048 : 1024;
-      const extent = q === 'low' ? 40 : 56;
+      const extent = q === 'high' ? 72 : q === 'medium' ? 64 : 48;
       if (sun.shadow.mapSize.x !== size) {
         sun.shadow.mapSize.set(size, size);
         if (sun.shadow.map) {

@@ -638,7 +638,7 @@ const PAINTERS = {
   },
 
   tarp(ctx, size, rng) {
-    ctx.fillStyle = '#4a4d3a';
+    ctx.fillStyle = '#6b6d4f';
     ctx.fillRect(0, 0, size, size);
     // woven fabric grid
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
@@ -651,9 +651,9 @@ const PAINTERS = {
     for (let i = 0; i < 8; i++) {
       const x = rng() * size;
       const g = ctx.createLinearGradient(x, 0, x + 30, 0);
-      g.addColorStop(0, 'rgba(255,255,255,0.05)');
-      g.addColorStop(0.5, 'rgba(0,0,0,0.18)');
-      g.addColorStop(1, 'rgba(255,255,255,0.04)');
+      g.addColorStop(0, 'rgba(255,255,255,0.06)');
+      g.addColorStop(0.5, 'rgba(0,0,0,0.10)');
+      g.addColorStop(1, 'rgba(255,255,255,0.05)');
       ctx.fillStyle = g;
       ctx.fillRect(x, 0, 30, size);
     }
@@ -711,6 +711,36 @@ const PAINTERS = {
       ctx.fill();
     }
     noiseOverlay(ctx, size, rng, { count: 3000, alpha: 0.08, light: false });
+  },
+
+  /** Shooting-range paper target: concentric rings on a white sheet. */
+  target(ctx, size, rng) {
+    ctx.fillStyle = '#e8e4d8';
+    ctx.fillRect(0, 0, size, size);
+    const c = size / 2;
+    const rings = [
+      [0.46, '#e8e4d8'], [0.38, '#1a1a1a'], [0.30, '#e8e4d8'],
+      [0.22, '#1a1a1a'], [0.14, '#c83028'], [0.06, '#e8e4d8'],
+    ];
+    for (const [r, color] of rings) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(c, c, size * r, 0, 7);
+      ctx.fill();
+    }
+    // bullet holes
+    ctx.fillStyle = 'rgba(20,18,16,0.85)';
+    for (let i = 0; i < 5; i++) {
+      const a = rng() * Math.PI * 2, r = rng() * size * 0.3;
+      ctx.beginPath();
+      ctx.arc(c + Math.cos(a) * r, c + Math.sin(a) * r, 2 + rng() * 2.5, 0, 7);
+      ctx.fill();
+    }
+    // sheet edges + grime
+    ctx.strokeStyle = 'rgba(60,56,48,0.5)';
+    ctx.lineWidth = size * 0.02;
+    ctx.strokeRect(0, 0, size, size);
+    stains(ctx, size, rng, 5, '40,36,30', 0.12);
   },
 
   /** Signage. variant = "LINE1|LINE2|bgColor|fgColor" */

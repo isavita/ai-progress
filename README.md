@@ -94,14 +94,18 @@ sequence. The video is silent — mux your own music track in any editor.
   handguards, ejection ports, charging handles, compensators, wear-textured
   gunmetal, camo sleeves and two-segment arms with gloves — plus sway, bob,
   recoil kick, reload and pump animations, ejected shell casings and muzzle
-  flashes.
+  flashes. Viewmodel materials are **MeshPhysicalMaterial with clearcoat**
+  (metal/polymer/wood variants), lit by a **viewmodel key light synced to the
+  sun direction**, with weapon roll on strafe, receiver pins, rail covers,
+  tactical light modules and sling straps.
 - Aim down sights (right mouse) with zoomed FOV, tightened spread and a
   tritium iron-sight picture; collapsing stocks and hiding upper arms keep
   the sight line clear.
 - Recoil springs, movement/air spread penalties, first-shot accuracy bonus,
   damage falloff, headshot (2.3x) and limb multipliers.
 - Weapon switching (1/2/3, Q, mouse wheel), auto-reload on empty, frag
-  grenades (G) with bounce physics, and a melee strike (V).
+  grenades (G) with bounce physics, **smoke grenades (T)** that pop a thick
+  cloud which **blocks enemy line of sight** for 14 s, and a melee strike (V).
 
 **Enemies**
 - Four soldier types with detailed procedural models (camo uniforms, plate
@@ -110,10 +114,14 @@ sequence. The video is silent — mux your own music track in any editor.
   **Heavies** (tanky LMG, extra armor) and **Marksmen** (long-range DMR with
   scope, wave 3+). Models are merged per-material per joint to keep draw
   calls low, with walk cycles (knee bend), aim poses, hit flashes, flinch
-  reactions and ragdoll-style death falls.
+  reactions and ragdoll-style death falls. Animated details include torso
+  counter-twist while walking, **heads that track the player**, per-enemy
+  uniform tint variation, knockback impulses on hits, and deaths that leave a
+  **dropped weapon and a spreading blood pool** behind.
 - FSM AI (patrol → alert → chase → attack → search) with FOV + line-of-sight
   perception, gunshot hearing, reaction times, burst fire with tightening
-  accuracy, strafing footwork and preferred engagement ranges.
+  accuracy, strafing footwork and preferred engagement ranges. **Smoke
+  grenade clouds block their vision** even when geometry is clear.
 - Grid A* navigation (8-directional, no corner cutting, line-of-sight path
   smoothing) with repathing, stuck detection and local separation steering —
   soldiers route around buildings to reach you.
@@ -121,7 +129,7 @@ sequence. The video is silent — mux your own music track in any editor.
 - **Care packages**: fallen enemies sometimes drop health or ammo pickups
   (glowing, bobbing crates) that you collect by walking over them.
 
-**World — "Blacksite" compound (96×96 m)**
+**World — "Blacksite" compound (128×128 m)**
 - The original 64×64 m compound at the center: two-storey HQ with interior
   rooms, stairs, accessible rooftop, framed windows with lit/dark glass,
   signage, downpipes, roof HVAC and interior lighting; container yard, raised
@@ -133,8 +141,16 @@ sequence. The video is silent — mux your own music track in any editor.
   depot and chain-link fencing), **checkpoint plaza** (gate booths, barrier
   arms, monument, planters, benches, trees, waving flag) and a **rail yard**
   (gantry crane, rail tracks, flatbed railcar, pipe stacks, storage shed).
+- A new **outer ring** (the map grew from 96×96 to 128×128 m): a **helipad
+  with an animated helicopter** (spinning main + tail rotors) and windsock at
+  the south gate, a **shooting range** with lane dividers, bullseye targets
+  and a sandbag berm to the west, an **east container maze** with forklifts
+  and an open-front workshop, a **north tunnel portal** with a rail spur,
+  water tower and stacked containers, a second watchtower, plus field props
+  everywhere: burning barrels with firelight, tents, humvees with roof MGs,
+  diesel generators, floodlight towers, ammo crates and dish antennas.
 - All geometry is box/cylinder based with exact AABB colliders; static
-  geometry is merged per-material to keep draw calls low. 24 enemy spawn
+  geometry is merged per-material to keep draw calls low. 32 enemy spawn
   points across the whole map.
 
 **FX & audio (100% procedural)**
@@ -169,7 +185,7 @@ sequence. The video is silent — mux your own music track in any editor.
 | Shift / Space / Ctrl-C | Sprint / jump / crouch |
 | R | Reload |
 | 1 / 2 / 3, Q, wheel | Weapons / last weapon / cycle |
-| G / V | Frag grenade / melee |
+| G / T / V | Frag grenade / smoke grenade / melee |
 | Esc | Pause |
 
 ## Project layout
@@ -202,6 +218,7 @@ npm run test:nav      # A* unit tests (pure node, no browser)
 npm run test:smoke    # builds, serves, and drives the game in headless Chromium:
                       # movement, jump, crouch, firing, reload, switching, ADS,
                       # kills, enemy AI engagement + pathfinding, grenades,
+                      # smoke grenades (throw, cloud pop, LOS blocking),
                       # barrels, death/respawn, pause, waves, autopilot bot,
                       # marksman type, care-package pickups; saves screenshots
 ```

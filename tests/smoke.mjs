@@ -269,6 +269,48 @@ try {
   check('grenade throw consumes a grenade', grenade.afterThrow === grenade.before - 1, JSON.stringify(grenade));
   check('grenade explodes after fuse', grenade.projectiles === 0, JSON.stringify(grenade));
 
+  // --- smoke grenade ---
+  const smoke = await page.evaluate(() => {
+    const g = window.__DEADZONE__;
+    const before = g.weapons.smokeGrenades;
+    g.debug.key('KeyT', true); g.debug.key('KeyT', false);
+    g.debug.step(0.1);
+    const afterThrow = g.weapons.smokeGrenades;
+    g.debug.step(2.5); // fuse (1.6s) + pop
+    return { before, afterThrow, clouds: g.smokeClouds.length };
+  });
+  check('smoke grenade throw consumes a smoke grenade', smoke.afterThrow === smoke.before - 1, JSON.stringify(smoke));
+  check('smoke grenade pops a smoke cloud', smoke.clouds > 0, JSON.stringify(smoke));
+
+  // --- smoke blocks enemy line of sight ---
+  const smokeLos = await page.evaluate(() => {
+    const g = window.__DEADZONE__;
+    g.manager.clearEnemies();
+    g.clearSmoke();
+    g.debug.god();
+    g.debug.teleport(0, 24, 0);
+    g.debug.look(0, 0);
+    const id = g.debug.spawnEnemy(0, 14, 'grunt');
+    const e = g.manager.enemies.find((x) => x.id === id);
+    // face the player so perception is deterministic
+    e.yaw = Math.atan2(g.player.position.x - e.position.x, g.player.position.z - e.position.z);
+    e.aimYaw = e.yaw;
+    g.debug.step(1.0); // spawn protection expires, enemy sees the player
+    const seesBefore = e.canSeePlayer;
+    // pop a cloud at the midpoint of the CURRENT sight line (enemy may have advanced)
+    const mx = (e.position.x + g.player.position.x) / 2;
+    const mz = (e.position.z + g.player.position.z) / 2;
+    g.smokeBurst(g.player.position.clone().set(mx, 0, mz));
+    g.debug.step(0.3); // one perception tick; cloud radius already past blocking threshold
+    const seesAfter = e.canSeePlayer;
+    const clouds = g.smokeClouds.length;
+    g.manager.clearEnemies();
+    g.clearSmoke();
+    return { seesBefore, seesAfter, clouds };
+  });
+  check('enemy sees player before smoke', smokeLos.seesBefore === true, JSON.stringify(smokeLos));
+  check('smoke cloud blocks enemy line of sight', smokeLos.seesAfter === false && smokeLos.clouds > 0, JSON.stringify(smokeLos));
+
   // --- explosive barrel chain ---
   const barrel = await page.evaluate(() => {
     const g = window.__DEADZONE__;
