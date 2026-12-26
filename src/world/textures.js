@@ -35,6 +35,59 @@ function stains(ctx, size, rng, count = 14, color = '0,0,0', maxAlpha = 0.12) {
   }
 }
 
+/**
+ * Tileable FBM value-noise baked into a canvas (used for the sky cloud deck).
+ * Baking once at load is dramatically cheaper than evaluating noise per pixel
+ * in the sky shader every frame — on software renderers it's the difference
+ * between 18s/frame and 0.5s/frame.
+ */
+function makeTileableNoise(size, baseFreq, octaves, rng) {
+  const data = new Float32Array(size * size);
+  let amp = 1;
+  let totalAmp = 0;
+  for (let o = 0; o < octaves; o++) {
+    const freq = baseFreq << o;
+    const lattice = new Float32Array(freq * freq);
+    for (let i = 0; i < lattice.length; i++) lattice[i] = rng();
+    for (let y = 0; y < size; y++) {
+      const fy = (y / size) * freq;
+      const y0 = Math.floor(fy) % freq;
+      const y1 = (y0 + 1) % freq;
+      let ty = fy - Math.floor(fy);
+      ty = ty * ty * (3 - 2 * ty);
+      for (let x = 0; x < size; x++) {
+        const fx = (x / size) * freq;
+        const x0 = Math.floor(fx) % freq;
+        const x1 = (x0 + 1) % freq;
+        let tx = fx - Math.floor(fx);
+        tx = tx * tx * (3 - 2 * tx);
+        const a = lattice[y0 * freq + x0];
+        const b = lattice[y0 * freq + x1];
+        const c = lattice[y1 * freq + x0];
+        const d = lattice[y1 * freq + x1];
+        const top = a + (b - a) * tx;
+        const bot = c + (d - c) * tx;
+        data[y * size + x] += amp * (top + (bot - top) * ty);
+      }
+    }
+    totalAmp += amp;
+    amp *= 0.5;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  for (let i = 0; i < data.length; i++) {
+    const v = Math.max(0, Math.min(255, Math.round((data[i] / totalAmp) * 255)));
+    img.data[i * 4] = v;
+    img.data[i * 4 + 1] = v;
+    img.data[i * 4 + 2] = v;
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
 const PAINTERS = {
   asphalt(ctx, size, rng) {
     ctx.fillStyle = '#4b4f57';
@@ -374,13 +427,15 @@ export class TextureLibrary {
     const key = variant ? `${name}:${variant}` : name;
     if (this.base.has(key)) return this.base.get(key);
     const rng = mulberry32(1337 + key.length * 7919 + name.charCodeAt(0) * 131);
-    const size = ['asphalt', 'concrete', 'concreteDark', 'roof', 'container'].includes(name) ? 512 : 256;
+    const size = ['asphalt', 'concrete', 'concreteDark', 'roof', 'container', 'clouds'].includes(name) ? 512 : 256;
     const canvas = makeCanvas(size, (ctx, s) => {
       if (name === 'container') PAINTERS.container(ctx, s, rng, variant || '#7a3b2e');
+      else if (name === 'clouds') ctx.drawImage(makeTileableNoise(s, 8, 5, rng), 0, 0);
       else PAINTERS[name](ctx, s, rng);
     });
     const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    // clouds are data (noise), not color — keep them linear
+    tex.colorSpace = name === 'clouds' ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = this.anisotropy;
     this.base.set(key, tex);
@@ -396,7 +451,7 @@ export class TextureLibrary {
     t.repeat.set(rx, ry);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = this.anisotropy;
-    t.colorSpace = THREE.SRGBColorSpace;
+    // clone() preserves the base colorSpace (clouds stay linear data)
     this.cache.set(key, t);
     return t;
   }

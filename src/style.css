@@ -127,6 +127,32 @@ html, body {
   letter-spacing: 2px;
   margin-top: 2px;
 }
+#autopilot {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: var(--amber);
+  margin-top: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--amber-dim);
+  background: rgba(10, 12, 16, 0.55);
+  display: inline-block;
+}
+
+/* cinematic mode: letterbox bars + clean HUD for video recording */
+body.cine #hud::before,
+body.cine #hud::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #000;
+  z-index: 40;
+}
+body.cine #hud::before { top: 0; }
+body.cine #hud::after { bottom: 0; }
+body.cine #fps { display: none; }
 
 /* --- killfeed --- */
 #killfeed {

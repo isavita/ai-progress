@@ -7,6 +7,11 @@ procedurally at runtime. No external assets, no copyrighted material.
 
 ![Gameplay](docs/screenshot-combat.png)
 
+**Demo reels:** an autopilot bot plays the game —
+[`docs/demo-1min.mp4`](docs/demo-1min.mp4) (full 1-minute clip) and
+[`docs/sample-gameplay.mp4`](docs/sample-gameplay.mp4) (12 s sample),
+both recorded with the recorder below. Record your own in one command.
+
 ## Run it
 
 ```bash
@@ -18,6 +23,47 @@ npm run build && npm run preview
 
 Click **DEPLOY**, then click the game view to capture the mouse (pointer lock).
 `Esc` pauses. A mouse + keyboard are required.
+
+## Autopilot bot & video recording
+
+The game ships with an **AI autopilot** that plays through the same input
+layer a human uses (virtual keys + mouse deltas): it hunts enemies with A*
+navigation, aims with human-like smoothing and noise (closed-loop, so it
+compensates recoil), fires in bursts, picks weapons by range, throws grenades
+at clusters, strafes, avoids walls with feeler rays, jumps for flair and
+auto-respawns after death.
+
+```bash
+# watch the bot play (open in a browser):
+#   http://localhost:5173/?bot=1&cine=1            (cine = letterbox + clean HUD)
+#   http://localhost:5173/?bot=1&skill=hard        (easy | normal | hard)
+
+# record a smooth, frame-stepped video (deterministic — every frame is
+# rendered on demand, so the output is smooth on any machine):
+npm run record -- --seconds=60 --fps=30 --width=1280 --height=720 \
+    --quality=high --out=out/deadzone-demo.mp4
+
+# software-rendering fallback (no GPU), smaller/faster:
+npm run record -- --software --seconds=15 --fps=24 --width=960 --height=540 \
+    --quality=medium --out=docs/sample.mp4
+```
+
+The recorder drives the game in `?manual=1` mode via `debug.frame(dt)`,
+captures one screenshot per frame and encodes with ffmpeg (MP4/libx264 when a
+system ffmpeg is present, WebM otherwise). On a GPU machine a 60 s @ 30 fps
+clip renders in a few minutes; add `--keep-frames` to inspect the PNG/JPEG
+sequence. The video is silent — mux your own music track in any editor.
+
+## Graphics
+
+- Dusk sky shader with **drifting FBM clouds**, sun disc + glow, and a
+  **lens-flare sun** that fades when occluded by geometry.
+- **Hazy mountain ridges + distant city skyline** on the horizon for depth.
+- **MSAA** (4× on High) inside the post-processing composer, **UnrealBloom**,
+  ACES tone mapping, and a **cinematic grade pass**: contrast S-curve,
+  saturation lift, teal-orange split toning, vignette and animated film grain.
+- Quality presets: **High** (MSAA + bloom + 2048 shadows), **Medium** (bloom,
+  no MSAA), **Low** (performance).
 
 ## Features
 
@@ -111,8 +157,11 @@ src/
                       map builder, dusk environment
   player/             FPS controller, weapon system + viewmodels
   enemies/            soldier model + FSM AI, wave/spawn manager
-  fx/                 pooled particles, tracers, decals, explosions
+  bot/                autopilot that plays via the input layer (demo reels)
+  fx/                 pooled particles, tracers, decals, explosions, color grade
   ui/                 HUD (incl. minimap), menus/settings
+scripts/
+  record.mjs          frame-stepped video recorder (bot + ffmpeg encode)
 tests/
   nav.test.mjs        unit tests for the A* navigation grid (node)
   smoke.mjs           headless Chromium end-to-end test + screenshots

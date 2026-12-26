@@ -3,3 +3,4 @@ dist/
 tests/screenshots/
 .DS_Store
 *.log
+out/

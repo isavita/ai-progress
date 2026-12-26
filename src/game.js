@@ -16,15 +16,17 @@ import { AudioEngine } from './core/audio.js';
 import { clamp } from './core/utils.js';
 import { TextureLibrary } from './world/textures.js';
 import { PhysicsWorld } from './world/physics.js';
-import { createEnvironment } from './world/environment.js';
+import { createEnvironment, SUN_DIR } from './world/environment.js';
 import { buildMap } from './world/map.js';
 import { Player } from './player/player.js';
 import { WeaponSystem } from './player/weapons.js';
 import { Effects } from './fx/effects.js';
+import { createGradePass } from './fx/grade.js';
 import { EnemyManager } from './enemies/manager.js';
 import { Enemy, ENEMY_TYPES } from './enemies/enemy.js';
 import { HUD } from './ui/hud.js';
 import { Menus } from './ui/menus.js';
+import { Bot } from './bot/bot.js';
 
 const WEAPON_LABELS = {
   rifle: 'VK-7', smg: 'PDW-9', shotgun: 'M12', melee: 'MELEE',
@@ -58,6 +60,8 @@ export class Game {
     this.quality = 'high';
     this.noLock = false; // set by ?autostart for headless testing
     this.qualityOverride = null; // set by ?quality= for tests/demos
+    this.bot = null;
+    this._sunTimer = 0;
   }
 
   async init(onProgress = () => {}) {
@@ -85,14 +89,15 @@ export class Game {
     this.camera.position.set(0, 1.6, 24);
     this.viewScene = new THREE.Scene();
 
-    await step('BUILDING ENVIRONMENT', 15);
-    this.environment = createEnvironment(this.scene, this.renderer, this.quality);
+    await step('PAINTING TEXTURES', 15);
+    this.textures = new TextureLibrary(this.renderer);
+
+    await step('BUILDING ENVIRONMENT', 28);
+    this.environment = createEnvironment(this.scene, this.renderer, this.quality, this.textures);
     // the viewmodel scene shares the environment map so gunmetal reflects the sky
     this.viewScene.environment = this.scene.environment;
     this.viewScene.environmentIntensity = 0.55;
 
-    await step('PAINTING TEXTURES', 28);
-    this.textures = new TextureLibrary(this.renderer);
     this.physics = new PhysicsWorld();
 
     await step('CONSTRUCTING BLACKSITE', 45);
@@ -175,19 +180,27 @@ export class Game {
   }
 
   _setupComposer() {
-    this.composer = new EffectComposer(this.renderer);
+    // MSAA render target (WebGL2) — the composer bypasses canvas antialiasing
+    const dbs = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(dbs.x, dbs.y, {
+      type: THREE.HalfFloatType,
+      samples: this.quality === 'high' ? 4 : 0,
+    });
+    this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.viewPass = new RenderPass(this.viewScene, this.weapons.viewCamera);
     this.viewPass.clear = false;
     this.viewPass.clearDepth = true;
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.55, 0.82
+      new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.6, 0.8
     );
     this.outputPass = new OutputPass();
+    this.gradePass = createGradePass();
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.viewPass);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(this.outputPass);
+    this.composer.addPass(this.gradePass);
   }
 
   start() {
@@ -447,9 +460,22 @@ export class Game {
   setQuality(q) {
     this.quality = q;
     const high = q === 'high';
-    if (this.bloomPass) this.bloomPass.enabled = high;
-    this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 1.75) : 1);
+    if (this.bloomPass) this.bloomPass.enabled = q !== 'low';
+    this.renderer.setPixelRatio(
+      high ? Math.min(window.devicePixelRatio, 1.75)
+        : q === 'medium' ? Math.min(window.devicePixelRatio, 1.25)
+        : 1
+    );
     if (this.environment) this.environment.setQuality(q);
+    if (this.composer) {
+      const samples = high ? 4 : 0;
+      for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+        if (rt && rt.samples !== samples) {
+          rt.samples = samples;
+          rt.dispose();
+        }
+      }
+    }
     this.onResize();
   }
 
@@ -459,11 +485,25 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     if (this.composer) this.composer.setSize(w, h);
+    if (this.gradePass) this.gradePass.uniforms.uResolution.value.set(w, h);
   }
 
   // --- loop ------------------------------------------------------------------------
 
   update(dt) {
+    // autopilot bot (demo reels / attract mode) drives the same input layer
+    if (this.bot && this.bot.enabled && (this.state === 'playing' || this.state === 'dead')) {
+      this.bot.update(dt);
+    }
+    // sun occlusion for the lens flare (throttled raycast)
+    this._sunTimer -= dt;
+    if (this._sunTimer <= 0) {
+      this._sunTimer = 0.25;
+      const hit = this.physics.raycast(this.camera.position, SUN_DIR, 500);
+      this.environment.sunOccluded = !!hit;
+    }
+    if (this.gradePass) this.gradePass.uniforms.uTime.value = this.time;
+
     switch (this.state) {
       case 'menu':
       case 'loading':
@@ -482,6 +522,7 @@ export class Game {
         this.effects.update(dt);
         break;
     }
+    this.environment.update(this.camera, dt);
     this.input.endFrame();
   }
 
@@ -556,10 +597,21 @@ export class Game {
   }
 
   render() {
-    this.environment.update(this.camera);
     const showViewmodel = this.state === 'playing' || this.state === 'paused' || this.state === 'dead';
     this.viewPass.enabled = showViewmodel && this.weapons.weaponRoot.visible;
     this.composer.render();
+  }
+
+  /** Enable the autopilot bot (demo reels, attract mode, tests). */
+  enableBot(skill) {
+    if (!this.bot) this.bot = new Bot(this, skill);
+    this.bot.enabled = true;
+    if (this.hud) this.hud.setAutopilot(true);
+  }
+
+  disableBot() {
+    if (this.bot) this.bot.enabled = false;
+    if (this.hud) this.hud.setAutopilot(false);
   }
 
   // --- debug / test hooks ------------------------------------------------------------
@@ -597,6 +649,14 @@ export class Game {
         }
       },
       setWave: (n) => { this.manager.startWave(n); },
+      enableBot: (skill) => this.enableBot(skill),
+      disableBot: () => this.disableBot(),
+      /** Render one frame with a fixed dt — used by the video recorder. */
+      frame: (dt = 1 / 60) => {
+        this.time += dt;
+        this.update(dt);
+        this.render();
+      },
       /** Advance the simulation deterministically without waiting on rendering. */
       step: (seconds, dt = 1 / 60) => {
         const n = Math.max(1, Math.ceil(seconds / dt));

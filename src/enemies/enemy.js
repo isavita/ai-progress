@@ -392,31 +392,36 @@ export class Enemy {
       const dx = player.position.x - this.position.x;
       const dz = player.position.z - this.position.z;
       const dist = Math.hypot(dx, dz) || 1;
-      const nx = dx / dist, nz = dz / dist;
       const [rmin, rmax] = this.type.preferredRange;
-      let fwd = 0;
-      if (dist > rmax) fwd = 1;
-      else if (dist < rmin) fwd = -1;
-      this.strafeTimer -= dt;
-      if (this.strafeTimer <= 0) {
-        this.strafeTimer = rand(0.7, 1.8);
-        this.strafeDir *= -1;
-        if (Math.random() < 0.25) this.strafeDir = 0;
-        else if (this.strafeDir === 0) this.strafeDir = Math.random() > 0.5 ? 1 : -1;
-      }
-      const strafe = this.strafeDir * 0.75;
-      moveX = nx * fwd + -nz * strafe;
-      moveZ = nz * fwd + nx * strafe;
-      const len = Math.hypot(moveX, moveZ);
-      if (len > 0.01) {
-        moveX /= len; moveZ /= len;
-        const sp = speed * (fwd !== 0 ? 0.85 : 0.6);
-        this.velocity.x = damp(this.velocity.x, moveX * sp, 8, dt);
-        this.velocity.z = damp(this.velocity.z, moveZ * sp, 8, dt);
+      if (dist > rmax) {
+        // too far away: close in via A* so walls/windows don't block the approach
+        this._followPath({ x: player.position.x, z: player.position.z }, dt, speed);
+        this.aimYaw = Math.atan2(dx, dz); // keep facing the player while moving
         moving = true;
+      } else {
+        const nx = dx / dist, nz = dz / dist;
+        const fwd = dist < rmin ? -1 : 0;
+        this.strafeTimer -= dt;
+        if (this.strafeTimer <= 0) {
+          this.strafeTimer = rand(0.7, 1.8);
+          this.strafeDir *= -1;
+          if (Math.random() < 0.25) this.strafeDir = 0;
+          else if (this.strafeDir === 0) this.strafeDir = Math.random() > 0.5 ? 1 : -1;
+        }
+        const strafe = this.strafeDir * 0.75;
+        moveX = nx * fwd + -nz * strafe;
+        moveZ = nz * fwd + nx * strafe;
+        const len = Math.hypot(moveX, moveZ);
+        if (len > 0.01) {
+          moveX /= len; moveZ /= len;
+          const sp = speed * (fwd !== 0 ? 0.85 : 0.6);
+          this.velocity.x = damp(this.velocity.x, moveX * sp, 8, dt);
+          this.velocity.z = damp(this.velocity.z, moveZ * sp, 8, dt);
+          moving = true;
+        }
+        // face the player
+        this.aimYaw = Math.atan2(dx, dz);
       }
-      // face the player
-      this.aimYaw = Math.atan2(dx, dz);
     } else if (this.state === 'alert' || (this.state === 'search' && this.stateT > 0)) {
       if (this.state === 'alert' || this.state === 'search') {
         // face last known position while standing
@@ -450,6 +455,7 @@ export class Enemy {
         this.path = null;
         this.repathTimer = 0;
         if (this.state === 'patrol') this._pickPatrolPoint();
+        else if (this.state === 'attack') this._setState('chase'); // path around the obstacle
       }
     } else {
       this.stuckTimer = 0;

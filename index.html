@@ -26,6 +26,7 @@
       <div id="wave-sub">HOSTILES: 0</div>
       <div id="score-label">0</div>
       <div id="combo-label" class="hidden">x1.0 COMBO</div>
+      <div id="autopilot" class="hidden">◉ AUTOPILOT // DEMO REEL</div>
     </div>
 
     <div id="killfeed"></div>
@@ -170,7 +171,8 @@
         <label class="setting-row">
           <span>QUALITY</span>
           <select id="set-quality">
-            <option value="high">HIGH (BLOOM + SHADOWS)</option>
+            <option value="high">HIGH (MSAA + BLOOM + SHADOWS)</option>
+            <option value="medium">MEDIUM (BLOOM, NO MSAA)</option>
             <option value="low">LOW (PERFORMANCE)</option>
           </select>
           <span class="setting-value"></span>

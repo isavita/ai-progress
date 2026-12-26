@@ -236,22 +236,25 @@ try {
     JSON.stringify(ai));
   check('enemy lands shots on the player', ai.playerHp < 10000, `hp=${ai.playerHp.toFixed(1)}`);
 
-  // --- in-game pathfinding: enemy must route around the HQ building ---
+  // --- in-game pathfinding: alerted enemy must route around the HQ building ---
   const nav = await page.evaluate(() => {
     const g = window.__DEADZONE__;
     g.manager.clearEnemies();
     g.debug.teleport(4, 20, 0); // south of the HQ
     const id = g.debug.spawnEnemy(4, -20, 'grunt'); // north of the HQ, no direct LOS
     const e = g.manager.enemies.find((x) => x.id === id);
+    // the enemy hears the player (gunshot) and paths to the last known position
+    g.manager.alertEnemies(g.player.position, 100);
     const d0 = Math.hypot(e.position.x - g.player.position.x, e.position.z - g.player.position.z);
-    g.debug.step(12.0);
+    g.debug.step(25.0);
     const d1 = Math.hypot(e.position.x - g.player.position.x, e.position.z - g.player.position.z);
     const moved = Math.hypot(e.position.x - 4, e.position.z - -20);
+    const result = { d0, d1, moved, state: e.state };
     g.manager.clearEnemies();
-    return { d0, d1, moved, state: e.state };
+    return result;
   });
-  check('enemy paths around buildings toward the player', nav.moved > 6 && nav.d1 < nav.d0,
-    JSON.stringify(nav));
+  check('enemy paths around buildings toward the player',
+    nav.moved > 10 && nav.d1 < 30 && nav.d1 < nav.d0, JSON.stringify(nav));
 
   // --- grenade ---
   const grenade = await page.evaluate(() => {
@@ -326,13 +329,55 @@ try {
   });
   check('waves progress after quota', wave.w1 === wave.w0 + 1 && wave.active, JSON.stringify(wave));
 
+  // --- autopilot bot ---
+  const bot = await page.evaluate(() => {
+    const g = window.__DEADZONE__;
+    g.manager.clearEnemies();
+    g.debug.teleport(0, 24, 0);
+    g.debug.look(0, 0);
+    g.debug.enableBot();
+    g.debug.spawnEnemy(2, 12, 'grunt');
+    g.debug.spawnEnemy(-3, 10, 'rusher');
+    const p0 = g.debug.info().pos;
+    const shots0 = g.weapons.stats.shotsFired;
+    const kills0 = g.debug.info().kills;
+    g.debug.step(14.0);
+    const info = g.debug.info();
+    const res = {
+      moved: Math.hypot(info.pos[0] - p0[0], info.pos[2] - p0[2]),
+      shots: g.weapons.stats.shotsFired - shots0,
+      kills: info.kills - kills0,
+      enemiesLeft: g.manager.enemies.filter((e) => e.alive).length,
+      enemyHp: g.manager.enemies.filter((e) => e.alive).map((e) => Math.round(e.hp)),
+      botState: g.bot.state,
+      weapon: info.weapon,
+    };
+    g.debug.disableBot();
+    g.manager.clearEnemies();
+    return res;
+  });
+  check('autopilot bot fires at enemies', bot.shots > 0, JSON.stringify(bot));
+  check('autopilot bot moves around the map', bot.moved > 1, `moved=${bot.moved.toFixed(2)}`);
+  check('autopilot bot damages or kills enemies',
+    bot.kills > 0 || bot.enemiesLeft === 0 || bot.enemyHp.some((h) => h < 100), JSON.stringify(bot));
+
+  // --- manual frame stepping (video recorder path) ---
+  const frame = await page.evaluate(() => {
+    const g = window.__DEADZONE__;
+    const t0 = g.time;
+    g.debug.frame(1 / 30);
+    return { advanced: g.time > t0, dt: g.time - t0 };
+  });
+  check('manual frame stepping works (video recorder)',
+    frame.advanced && Math.abs(frame.dt - 1 / 30) < 0.001, JSON.stringify(frame));
+
   const realErrors = errors.filter((e) =>
     !e.includes('AudioContext') && !e.includes('pointer lock') && !e.includes('PointerLock') && !e.includes('user gesture'));
   check('no runtime errors during functional pass', realErrors.length === 0, realErrors.join(' | '));
 
   // ================= visual pass =================
   console.log('\n--- visual pass (screenshots) ---');
-  const page2 = await browser.newPage({ viewport: { width: 896, height: 504 } });
+  const page2 = await browser.newPage({ viewport: { width: 800, height: 450 } });
   const errors2 = [];
   page2.on('pageerror', (e) => errors2.push(`pageerror: ${e.message}`));
   page2.on('console', (msg) => { if (msg.type() === 'error') errors2.push(`console: ${msg.text()}`); });
@@ -424,6 +469,46 @@ try {
   });
   await sleep(1500);
   await shot('rooftop.png');
+
+  // sunset view: sun flare, clouds, horizon mountains
+  await page2.evaluate(() => {
+    const g = window.__DEADZONE__;
+    g.debug.teleport(0, 20, 0);
+    g.debug.look(0.976, 0.12); // face the sun (SUN_DIR xz)
+    g.debug.step(0.5);
+  });
+  await sleep(1500);
+  await shot('sunset.png');
+
+  // autopilot bot in action (cine letterbox on, like the recorded video)
+  await page2.evaluate(() => {
+    const g = window.__DEADZONE__;
+    document.body.classList.add('cine');
+    g.debug.teleport(0, 22, 0);
+    g.debug.look(0, 0);
+    g.debug.enableBot();
+    g.debug.spawnEnemy(1, 8, 'grunt');
+    g.debug.spawnEnemy(-4, 6, 'rusher');
+    g.debug.spawnEnemy(5, 4, 'heavy');
+    g.debug.step(3.0);
+    g.state = 'paused';
+  });
+  await sleep(1500);
+  await shot('bot-combat.png');
+  await page2.evaluate(() => {
+    const g = window.__DEADZONE__;
+    g.state = 'playing';
+    g.debug.step(2.5);
+    g.state = 'paused';
+  });
+  await sleep(1500);
+  await shot('bot-combat2.png');
+  await page2.evaluate(() => {
+    const g = window.__DEADZONE__;
+    g.state = 'playing';
+    g.debug.disableBot();
+    document.body.classList.remove('cine');
+  });
 
   // other weapons (hip + ADS)
   await page2.evaluate(() => {

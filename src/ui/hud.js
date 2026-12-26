@@ -60,6 +60,11 @@ export class HUD {
   show() { this.root.classList.remove('hidden'); }
   hide() { this.root.classList.add('hidden'); }
 
+  setAutopilot(on) {
+    const el = document.getElementById('autopilot');
+    if (el) el.classList.toggle('hidden', !on);
+  }
+
   reset() {
     this.hitmarkerT = 0;
     this.flashT = 0;

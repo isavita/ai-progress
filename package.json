@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test:nav": "node tests/nav.test.mjs",
     "test:smoke": "node tests/smoke.mjs",
-    "test": "node tests/nav.test.mjs && node tests/smoke.mjs"
+    "test": "node tests/nav.test.mjs && node tests/smoke.mjs",
+    "record": "node scripts/record.mjs"
   },
   "dependencies": {
     "three": "0.186.1"
