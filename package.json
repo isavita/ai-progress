@@ -1,0 +1,21 @@
+{
+  "name": "deadzone-blacksite",
+  "version": "1.0.0",
+  "description": "DEADZONE: Blacksite — an original fast-paced arena FPS built with Three.js",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:nav": "node tests/nav.test.mjs",
+    "test:smoke": "node tests/smoke.mjs",
+    "test": "node tests/nav.test.mjs && node tests/smoke.mjs"
+  },
+  "dependencies": {
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "vite": "^7.1.0",
+    "playwright": "^1.55.0"
+  }
+}

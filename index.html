@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEADZONE: BLACKSITE</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ===================== HUD ===================== -->
+  <div id="hud" class="hidden">
+    <div id="vignette"></div>
+    <div id="damage-flash"></div>
+    <div id="low-health"></div>
+
+    <div id="minimap-wrap">
+      <canvas id="minimap" width="176" height="176"></canvas>
+      <div id="minimap-label">BLACKSITE</div>
+    </div>
+
+    <div id="top-center">
+      <div id="wave-label">WAVE 1</div>
+      <div id="wave-sub">HOSTILES: 0</div>
+      <div id="score-label">0</div>
+      <div id="combo-label" class="hidden">x1.0 COMBO</div>
+    </div>
+
+    <div id="killfeed"></div>
+
+    <div id="crosshair">
+      <div class="ch ch-t"></div>
+      <div class="ch ch-b"></div>
+      <div class="ch ch-l"></div>
+      <div class="ch ch-r"></div>
+      <div id="ch-dot"></div>
+    </div>
+    <div id="hitmarker">
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <div id="damage-indicators"></div>
+
+    <div id="reload-hint" class="hidden">
+      <div id="reload-bar"><div id="reload-fill"></div></div>
+      <span>RELOADING</span>
+    </div>
+
+    <div id="health-wrap">
+      <div id="health-row">
+        <div id="health-icon">+</div>
+        <div id="health-bar"><div id="health-fill"></div></div>
+        <div id="health-num">100</div>
+      </div>
+      <div id="grenade-row">
+        <span class="grenade-icon"></span>
+        <span id="grenade-num">2</span>
+        <span id="grenade-label">FRAG</span>
+      </div>
+    </div>
+
+    <div id="ammo-wrap">
+      <div id="weapon-name">VK-7 VANGUARD</div>
+      <div id="ammo-line">
+        <span id="ammo-mag">30</span>
+        <span id="ammo-reserve">/ 240</span>
+      </div>
+      <div id="fire-mode">AUTO</div>
+      <div id="weapon-slots"></div>
+    </div>
+
+    <div id="announce" class="hidden">
+      <div id="announce-main"></div>
+      <div id="announce-sub"></div>
+    </div>
+    <div id="score-popups"></div>
+    <div id="fps"></div>
+  </div>
+
+  <!-- ===================== MAIN MENU ===================== -->
+  <div id="menu" class="screen hidden">
+    <div class="menu-bg"></div>
+    <div class="menu-content">
+      <div class="title-block">
+        <div class="game-title">DEADZONE</div>
+        <div class="game-subtitle">B L A C K S I T E</div>
+        <div class="game-tagline">ARENA COMBAT SIMULATION // BUILD 1.0</div>
+      </div>
+      <div class="menu-buttons">
+        <button id="btn-deploy" class="btn btn-primary">DEPLOY</button>
+        <button id="btn-controls" class="btn">CONTROLS</button>
+        <button id="btn-settings" class="btn">SETTINGS</button>
+      </div>
+      <div class="menu-footer">
+        <span>HIGH SCORE: <span id="high-score">0</span></span>
+        <span class="footer-dim">AN ORIGINAL THREE.JS PRODUCTION — NO EXTERNAL ASSETS</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== PAUSE ===================== -->
+  <div id="pause" class="screen hidden">
+    <div class="menu-bg"></div>
+    <div class="menu-content">
+      <div class="panel-title">PAUSED</div>
+      <div class="menu-buttons">
+        <button id="btn-resume" class="btn btn-primary">RESUME</button>
+        <button id="btn-pause-settings" class="btn">SETTINGS</button>
+        <button id="btn-restart" class="btn">RESTART RUN</button>
+        <button id="btn-quit" class="btn btn-danger">QUIT TO MENU</button>
+      </div>
+      <div class="menu-tip" id="pause-tip"></div>
+    </div>
+  </div>
+
+  <!-- ===================== DEATH ===================== -->
+  <div id="death" class="screen hidden">
+    <div class="menu-bg death-bg"></div>
+    <div class="menu-content">
+      <div class="panel-title death-title">KILLED IN ACTION</div>
+      <div class="death-stats">
+        <div class="stat"><span class="stat-label">SCORE</span><span class="stat-value" id="stat-score">0</span></div>
+        <div class="stat"><span class="stat-label">KILLS</span><span class="stat-value" id="stat-kills">0</span></div>
+        <div class="stat"><span class="stat-label">WAVE REACHED</span><span class="stat-value" id="stat-wave">1</span></div>
+        <div class="stat"><span class="stat-label">ACCURACY</span><span class="stat-value" id="stat-acc">0%</span></div>
+        <div class="stat"><span class="stat-label">HEADSHOTS</span><span class="stat-value" id="stat-hs">0</span></div>
+        <div class="stat"><span class="stat-label">SURVIVED</span><span class="stat-value" id="stat-time">0:00</span></div>
+      </div>
+      <div id="new-highscore" class="hidden">NEW HIGH SCORE</div>
+      <div class="menu-buttons">
+        <button id="btn-redeploy" class="btn btn-primary">REDEPLOY</button>
+        <button id="btn-death-restart" class="btn">RESTART RUN</button>
+        <button id="btn-death-quit" class="btn btn-danger">QUIT TO MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== SETTINGS ===================== -->
+  <div id="settings" class="screen hidden">
+    <div class="menu-bg"></div>
+    <div class="menu-content">
+      <div class="panel-title">SETTINGS</div>
+      <div class="settings-grid">
+        <label class="setting-row">
+          <span>MOUSE SENSITIVITY</span>
+          <input type="range" id="set-sens" min="0.2" max="3" step="0.05" />
+          <span class="setting-value" id="set-sens-val">1.00</span>
+        </label>
+        <label class="setting-row">
+          <span>FIELD OF VIEW</span>
+          <input type="range" id="set-fov" min="70" max="105" step="1" />
+          <span class="setting-value" id="set-fov-val">80</span>
+        </label>
+        <label class="setting-row">
+          <span>MASTER VOLUME</span>
+          <input type="range" id="set-vol-master" min="0" max="1" step="0.05" />
+          <span class="setting-value" id="set-vol-master-val">85%</span>
+        </label>
+        <label class="setting-row">
+          <span>SFX VOLUME</span>
+          <input type="range" id="set-vol-sfx" min="0" max="1" step="0.05" />
+          <span class="setting-value" id="set-vol-sfx-val">90%</span>
+        </label>
+        <label class="setting-row">
+          <span>MUSIC VOLUME</span>
+          <input type="range" id="set-vol-music" min="0" max="1" step="0.05" />
+          <span class="setting-value" id="set-vol-music-val">45%</span>
+        </label>
+        <label class="setting-row">
+          <span>QUALITY</span>
+          <select id="set-quality">
+            <option value="high">HIGH (BLOOM + SHADOWS)</option>
+            <option value="low">LOW (PERFORMANCE)</option>
+          </select>
+          <span class="setting-value"></span>
+        </label>
+        <label class="setting-row setting-check">
+          <span>INVERT MOUSE Y</span>
+          <input type="checkbox" id="set-invert" />
+          <span class="setting-value"></span>
+        </label>
+        <label class="setting-row setting-check">
+          <span>REDUCE SCREEN SHAKE</span>
+          <input type="checkbox" id="set-shake" />
+          <span class="setting-value"></span>
+        </label>
+      </div>
+      <div class="menu-buttons">
+        <button id="btn-settings-back" class="btn btn-primary">BACK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== CONTROLS ===================== -->
+  <div id="controls" class="screen hidden">
+    <div class="menu-bg"></div>
+    <div class="menu-content">
+      <div class="panel-title">CONTROLS</div>
+      <div class="controls-grid">
+        <div class="control-row"><span class="key">W A S D</span><span>MOVE</span></div>
+        <div class="control-row"><span class="key">MOUSE</span><span>LOOK / AIM</span></div>
+        <div class="control-row"><span class="key">LEFT CLICK</span><span>FIRE</span></div>
+        <div class="control-row"><span class="key">RIGHT CLICK</span><span>AIM DOWN SIGHTS</span></div>
+        <div class="control-row"><span class="key">SHIFT</span><span>SPRINT</span></div>
+        <div class="control-row"><span class="key">SPACE</span><span>JUMP</span></div>
+        <div class="control-row"><span class="key">CTRL / C</span><span>CROUCH</span></div>
+        <div class="control-row"><span class="key">R</span><span>RELOAD</span></div>
+        <div class="control-row"><span class="key">1 / 2 / 3</span><span>WEAPONS (RIFLE / SMG / SHOTGUN)</span></div>
+        <div class="control-row"><span class="key">Q / WHEEL</span><span>LAST WEAPON / CYCLE</span></div>
+        <div class="control-row"><span class="key">G</span><span>FRAG GRENADE</span></div>
+        <div class="control-row"><span class="key">V</span><span>MELEE</span></div>
+        <div class="control-row"><span class="key">ESC</span><span>PAUSE</span></div>
+      </div>
+      <div class="menu-tip">
+        TIP: RED BARRELS EXPLODE. SHOOT THEM NEAR ENEMIES. HEADSHOTS DEAL 2.3x DAMAGE.
+        HEALTH REGENERATES AFTER 4 SECONDS OUT OF COMBAT.
+      </div>
+      <div class="menu-buttons">
+        <button id="btn-controls-back" class="btn btn-primary">BACK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== LOADING ===================== -->
+  <div id="loading" class="screen">
+    <div class="loading-content">
+      <div class="game-title small">DEADZONE</div>
+      <div class="loading-text" id="loading-text">INITIALIZING...</div>
+      <div class="loading-bar"><div class="loading-fill" id="loading-fill"></div></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

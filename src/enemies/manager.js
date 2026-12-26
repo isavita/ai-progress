@@ -1,0 +1,255 @@
+// ---------------------------------------------------------------------------
+// EnemyManager — owns all enemies: wave-based spawning at map spawn points,
+// hit raycasts against enemy hitboxes, hearing (gunshot alerts), explosion
+// damage, local separation steering, and corpse cleanup.
+// ---------------------------------------------------------------------------
+
+import * as THREE from 'three';
+import { Enemy, ENEMY_TYPES } from './enemy.js';
+import { clamp, rand, pick } from '../core/utils.js';
+
+export class EnemyManager {
+  constructor(ctx) {
+    // ctx: { scene, physics, navGrid, audio, effects, player, spawnPoints,
+    //        onEnemyKilled, onBarrelDamaged, onWaveStart, onWaveCleared }
+    this.ctx = ctx;
+    this.enemies = [];
+    this.time = 0;
+    this._raycaster = new THREE.Raycaster();
+    this._ray = new THREE.Ray();
+
+    this.enemyCtx = {
+      scene: ctx.scene,
+      physics: ctx.physics,
+      navGrid: ctx.navGrid,
+      audio: ctx.audio,
+      effects: ctx.effects,
+      player: ctx.player,
+      manager: this,
+      time: 0,
+    };
+
+    this.wave = 0;
+    this.waveActive = false;
+    this.intermissionT = 0;
+    this.killsThisWave = 0;
+    this.killsNeeded = 0;
+    this.targetAlive = 3;
+    this.spawnInterval = 1.5;
+    this.spawnTimer = 0;
+    this.totalKills = 0;
+    this.enabled = true;
+  }
+
+  get aliveCount() {
+    let n = 0;
+    for (const e of this.enemies) if (e.alive) n++;
+    return n;
+  }
+
+  startWave(n) {
+    this.wave = n;
+    this.killsThisWave = 0;
+    this.killsNeeded = 5 + n * 3;
+    this.targetAlive = Math.min(2 + n, 9);
+    this.spawnInterval = Math.max(0.65, 1.6 - n * 0.06);
+    this.spawnTimer = 0.8;
+    this.waveActive = true;
+    this.ctx.audio.waveStart(n);
+    if (this.ctx.onWaveStart) this.ctx.onWaveStart(n);
+  }
+
+  reset() {
+    this.clearEnemies();
+    this.wave = 0;
+    this.waveActive = false;
+    this.totalKills = 0;
+    this.startWave(1);
+  }
+
+  clearEnemies() {
+    for (const e of this.enemies) e.dispose();
+    this.enemies.length = 0;
+  }
+
+  /** Enemies lose track of the player (used on respawn). */
+  resetThreat() {
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.canSeePlayer = false;
+      e.lastKnownPos = null;
+      e._setState('patrol');
+      e._pickPatrolPoint();
+    }
+  }
+
+  _pickType() {
+    const w = this.wave;
+    const roll = Math.random();
+    if (w >= 4 && roll < 0.16) return ENEMY_TYPES.heavy;
+    if (w >= 2 && roll < 0.16 + 0.34) return ENEMY_TYPES.rusher;
+    return ENEMY_TYPES.grunt;
+  }
+
+  _pickSpawnPoint() {
+    const player = this.ctx.player;
+    const pts = this.ctx.spawnPoints;
+    const eye = player.camera.position;
+    const candidates = [];
+    for (const p of pts) {
+      const d = Math.hypot(p.x - player.position.x, p.z - player.position.z);
+      if (d < 16) continue;
+      const visible = !this.ctx.physics.lineOfSight(eye, new THREE.Vector3(p.x, 1.6, p.z));
+      candidates.push({ p, d, visible });
+    }
+    if (candidates.length === 0) return pick(pts);
+    // prefer spawns the player cannot see, then farthest
+    const hidden = candidates.filter((c) => c.visible);
+    const pool = hidden.length > 0 ? hidden : candidates;
+    pool.sort((a, b) => b.d - a.d);
+    const top = pool.slice(0, Math.min(4, pool.length));
+    return pick(top).p;
+  }
+
+  spawnOne() {
+    const type = this._pickType();
+    const sp = this._pickSpawnPoint();
+    const pos = new THREE.Vector3(sp.x, 0.05, sp.z);
+    const enemy = new Enemy(type, pos, this.enemyCtx);
+    // wave scaling after wave 5
+    if (this.wave > 5) {
+      const scale = 1 + (this.wave - 5) * 0.08;
+      enemy.maxHp *= scale;
+      enemy.hp = enemy.maxHp;
+    }
+    this.enemies.push(enemy);
+    this.ctx.effects.spawnBeacon(pos);
+    return enemy;
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.enemyCtx.time = this.time;
+    if (!this.enabled) return;
+
+    for (const e of this.enemies) e.update(dt, this.time);
+
+    // local separation so soldiers don't stack into one another
+    for (let i = 0; i < this.enemies.length; i++) {
+      const a = this.enemies[i];
+      if (!a.alive) continue;
+      for (let j = i + 1; j < this.enemies.length; j++) {
+        const b = this.enemies[j];
+        if (!b.alive) continue;
+        const dx = b.position.x - a.position.x;
+        const dz = b.position.z - a.position.z;
+        const d = Math.hypot(dx, dz);
+        const minD = (a.body.radius + b.body.radius) * 1.1;
+        if (d > 0.001 && d < minD) {
+          const push = (minD - d) * 0.5;
+          const nx = dx / d, nz = dz / d;
+          a.position.x -= nx * push;
+          a.position.z -= nz * push;
+          b.position.x += nx * push;
+          b.position.z += nz * push;
+        }
+      }
+    }
+
+    // corpse cleanup
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (this.enemies[i].removeMe) {
+        this.enemies[i].dispose();
+        this.enemies.splice(i, 1);
+      }
+    }
+
+    // wave director
+    if (this.waveActive) {
+      this.spawnTimer -= dt;
+      if (this.aliveCount < this.targetAlive && this.spawnTimer <= 0) {
+        this.spawnOne();
+        this.spawnTimer = this.spawnInterval * rand(0.7, 1.3);
+      }
+      if (this.killsThisWave >= this.killsNeeded) {
+        this.waveActive = false;
+        this.intermissionT = 6;
+        if (this.ctx.onWaveCleared) this.ctx.onWaveCleared(this.wave);
+      }
+    } else if (this.wave > 0) {
+      this.intermissionT -= dt;
+      if (this.intermissionT <= 0) this.startWave(this.wave + 1);
+    }
+  }
+
+  /** Nearest enemy hitbox intersected by the ray, within maxDist. */
+  raycastEnemies(origin, dir, maxDist) {
+    this._raycaster.set(origin, dir);
+    this._raycaster.near = 0;
+    this._raycaster.far = maxDist;
+    let best = null;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.group.updateMatrixWorld(true);
+      const hits = this._raycaster.intersectObjects(e.model.hitboxes, false);
+      if (hits.length > 0) {
+        const h = hits[0];
+        if (h.distance <= maxDist && (!best || h.distance < best.dist)) {
+          best = {
+            dist: h.distance,
+            point: h.point.clone(),
+            enemy: e,
+            part: h.object.userData.part || 'body',
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  damageEnemy(enemy, amount, part, point, dir, weaponId) {
+    if (!enemy || !enemy.alive) return { killed: false, headshot: false };
+    enemy.lastWeaponId = weaponId;
+    const res = enemy.takeDamage(amount, part, point, dir);
+    return { ...res, weaponId };
+  }
+
+  onEnemyKilled(enemy, info) {
+    this.killsThisWave++;
+    this.totalKills++;
+    if (this.ctx.onEnemyKilled) this.ctx.onEnemyKilled(enemy, info);
+  }
+
+  damageBarrel(barrel, amount, point) {
+    if (this.ctx.onBarrelDamaged) this.ctx.onBarrelDamaged(barrel, amount, point);
+  }
+
+  /** Gunshot hearing: enemies within radius investigate. */
+  alertEnemies(pos, radius) {
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.position.x - pos.x, e.position.z - pos.z);
+      if (d < radius) e.hearGunshot(pos);
+    }
+  }
+
+  /** Explosion damage against enemies with LOS check + distance falloff. */
+  explosionDamage(pos, radius, maxDamage, weaponLabel = 'grenade') {
+    const results = [];
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const chest = new THREE.Vector3(e.position.x, e.position.y + 1.0, e.position.z);
+      const d = chest.distanceTo(pos);
+      if (d > radius) continue;
+      const from = pos.clone();
+      from.y += 0.4;
+      if (!this.ctx.physics.lineOfSight(from, chest)) continue;
+      const dmg = maxDamage * Math.pow(clamp(1 - d / radius, 0, 1), 1.15);
+      const dir = chest.clone().sub(pos).normalize();
+      e.lastWeaponId = weaponLabel;
+      const res = e.takeDamage(dmg, 'body', chest, dir);
+      results.push({ enemy: e, damage: dmg, killed: res.killed });
+    }
+    return results;
+  }
+}
