@@ -10,6 +10,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
 import { Input } from './core/input.js';
 import { AudioEngine } from './core/audio.js';
@@ -202,6 +203,53 @@ export class Game {
     this.outputPass = new OutputPass();
     this.gradePass = createGradePass();
     this.composer.addPass(this.renderPass);
+    // GTAO contact shadows — high quality only; ?ao=0 opts out (software GL)
+    const aoOff = new URLSearchParams(location.search).get('ao') === '0';
+    if (this.quality === 'high' && !aoOff) {
+      const gtao = new GTAOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
+      gtao.output = GTAOPass.OUTPUT.Default;
+      gtao.blendIntensity = 1.0;
+      gtao.updateGtaoMaterial({
+        radius: 0.8, distanceExponent: 1.5, thickness: 1.0, scale: 1.0,
+        samples: 16, distanceFallOff: 1.0, screenSpaceRadius: false,
+      });
+      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 16 });
+      // keep sprites (smoke, dust, muzzle flashes) out of the AO G-buffer —
+      // the stock pass only hides points/lines
+      const origOverride = gtao._overrideVisibility.bind(gtao);
+      gtao._overrideVisibility = () => {
+        origOverride();
+        gtao.scene.traverse((o) => {
+          if (o.isSprite && o.visible) { o.visible = false; gtao._visibilityCache.push(o); }
+        });
+      };
+      // The stock DepthStencilFormat/UnsignedInt248 depth texture samples as 0
+      // on ANGLE/SwiftShader (AO degenerates to white). Swap in a plain 24-bit
+      // depth texture and rebind the pass uniforms.
+      {
+        const w = window.innerWidth, h = window.innerHeight;
+        const depthTex = new THREE.DepthTexture(w, h);
+        depthTex.format = THREE.DepthFormat;
+        depthTex.type = THREE.UnsignedIntType;
+        gtao.depthTexture.dispose();
+        gtao.depthTexture = depthTex;
+        gtao.normalRenderTarget.dispose();
+        gtao.normalRenderTarget = new THREE.WebGLRenderTarget(w, h, {
+          minFilter: THREE.NearestFilter,
+          magFilter: THREE.NearestFilter,
+          type: THREE.HalfFloatType,
+          depthTexture: depthTex,
+        });
+        gtao.normalTexture = gtao.normalRenderTarget.texture;
+        gtao.gtaoMaterial.uniforms.tNormal.value = gtao.normalTexture;
+        gtao.gtaoMaterial.uniforms.tDepth.value = depthTex;
+        gtao.pdMaterial.uniforms.tNormal.value = gtao.normalTexture;
+        gtao.pdMaterial.uniforms.tDepth.value = depthTex;
+        gtao.depthRenderMaterial.uniforms.tDepth.value = depthTex;
+      }
+      this.gtaoPass = gtao;
+      this.composer.addPass(gtao);
+    }
     this.composer.addPass(this.viewPass);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(this.outputPass);

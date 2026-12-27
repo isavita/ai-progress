@@ -41,10 +41,13 @@ try {
     try { const r = await fetch(BASE); if (r.ok) break; } catch {}
     await sleep(300);
   }
+  const useGpu = args.includes('--gpu');
   browser = await chromium.launch({
     channel: 'chromium',
     headless: true,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-sandbox', '--no-sandbox'],
+    args: useGpu
+      ? []
+      : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-sandbox', '--no-sandbox'],
   });
   const page = await browser.newPage({ viewport: { width, height } });
   const errors = [];

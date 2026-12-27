@@ -71,11 +71,25 @@ sequence. The video is silent — mux your own music track in any editor.
 - **MSAA** (4× on High) inside the post-processing composer, **UnrealBloom**,
   ACES tone mapping, and a **cinematic grade pass**: contrast S-curve,
   saturation lift, teal-orange split toning, vignette and animated film grain.
+- **Baked normal maps**: every procedural texture also bakes a tangent-space
+  normal map at load (Sobel filter over the painted luminance, wrapped for
+  tiling) — container corrugation, brick mortar, plank gaps, rivets, diamond
+  plate and sandbag seams all get real shading relief with per-material
+  strength, plus fine-grain normal maps for flat-color materials. Weapon
+  viewmodels use the same pipeline (brushed gunmetal, polymer grain, wood).
+- **GTAO contact shadows** (High quality, `?ao=0` to disable): ground-truth
+  ambient occlusion grounds crates, barriers and walls at their contact
+  points; sprites (smoke, dust, muzzle flashes) are excluded from the AO
+  G-buffer so particles never produce halos.
+- **Three-point viewmodel lighting**: warm sun-synced key + cool
+  camera-attached fill + strong rim light, so the weapon reads with depth
+  against any background.
 - ~30 procedural canvas textures: asphalt, concrete, brick, floor tile,
   diamond plate, chain-link (alpha), rusted metal, wood planks, tarps,
-  camouflage (4 palettes), gunmetal wear, building facades, signage and more.
-- Quality presets: **High** (MSAA + bloom + 2048 shadows + district lights),
-  **Medium** (bloom, no MSAA), **Low** (performance).
+  camouflage (4 palettes), gunmetal wear, building facades, signage and more,
+  all with 8× anisotropic filtering and correct sRGB/linear color spaces.
+- Quality presets: **High** (MSAA + bloom + GTAO + 2048 shadows + district
+  lights), **Medium** (bloom, no MSAA/AO), **Low** (performance).
 
 ## Features
 

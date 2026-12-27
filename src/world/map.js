@@ -14,42 +14,42 @@ import { rand, mulberry32 } from '../core/utils.js';
 // --- material definitions ---------------------------------------------------
 
 const MATERIAL_DEFS = {
-  asphalt: { tex: 'asphalt', uv: 5, roughness: 0.96, metalness: 0.02 },
-  concrete: { tex: 'concrete', uv: 2.6, roughness: 0.92, metalness: 0.02 },
-  concreteDark: { tex: 'concreteDark', uv: 2.6, roughness: 0.94, metalness: 0.02 },
-  roof: { tex: 'roof', uv: 3, roughness: 0.95, metalness: 0.05 },
-  metal: { tex: 'metal', uv: 2, roughness: 0.42, metalness: 0.75 },
-  metalDark: { tex: 'metal', uv: 2, roughness: 0.5, metalness: 0.7, color: 0x6a7078 },
-  containerRed: { tex: 'container', variant: '#8a3b2c', uv: 3.2, roughness: 0.55, metalness: 0.55 },
-  containerBlue: { tex: 'container', variant: '#2e4a6e', uv: 3.2, roughness: 0.55, metalness: 0.55 },
-  containerGreen: { tex: 'container', variant: '#3d5a3a', uv: 3.2, roughness: 0.55, metalness: 0.55 },
-  crate: { tex: 'crate', uv: 1.4, roughness: 0.85, metalness: 0.02 },
-  sandbag: { tex: 'sandbag', uv: 1.1, roughness: 0.95, metalness: 0.0 },
-  hazard: { tex: 'hazard', uv: 1.6, roughness: 0.7, metalness: 0.3 },
+  asphalt: { tex: 'asphalt', uv: 5, roughness: 0.96, metalness: 0.02, nrm: 0.55 },
+  concrete: { tex: 'concrete', uv: 2.6, roughness: 0.92, metalness: 0.02, nrm: 0.5 },
+  concreteDark: { tex: 'concreteDark', uv: 2.6, roughness: 0.94, metalness: 0.02, nrm: 0.5 },
+  roof: { tex: 'roof', uv: 3, roughness: 0.95, metalness: 0.05, nrm: 0.55 },
+  metal: { tex: 'metal', uv: 2, roughness: 0.42, metalness: 0.75, nrm: 0.4 },
+  metalDark: { tex: 'metal', uv: 2, roughness: 0.5, metalness: 0.7, color: 0x6a7078, nrm: 0.4 },
+  containerRed: { tex: 'container', variant: '#8a3b2c', uv: 3.2, roughness: 0.55, metalness: 0.55, nrm: 0.6 },
+  containerBlue: { tex: 'container', variant: '#2e4a6e', uv: 3.2, roughness: 0.55, metalness: 0.55, nrm: 0.6 },
+  containerGreen: { tex: 'container', variant: '#3d5a3a', uv: 3.2, roughness: 0.55, metalness: 0.55, nrm: 0.6 },
+  crate: { tex: 'crate', uv: 1.4, roughness: 0.85, metalness: 0.02, nrm: 0.65 },
+  sandbag: { tex: 'sandbag', uv: 1.1, roughness: 0.95, metalness: 0.0, nrm: 0.85 },
+  hazard: { tex: 'hazard', uv: 1.6, roughness: 0.7, metalness: 0.3, nrm: 0.3 },
   windowLit: { tex: 'windowLit', uv: 1, roughness: 0.4, metalness: 0.1, emissiveMap: true, emissiveIntensity: 1.5 },
-  truck: { tex: 'metal', uv: 2, color: 0x9aa07e, roughness: 0.6, metalness: 0.18 },
-  barrel: { tex: 'metal', uv: 1.2, color: 0xb03a2e, roughness: 0.5, metalness: 0.6 },
-  blackMetal: { color: 0x24262b, roughness: 0.5, metalness: 0.8 },
-  rubber: { color: 0x1c1c1e, roughness: 0.95, metalness: 0.0 },
+  truck: { tex: 'metal', uv: 2, color: 0x9aa07e, roughness: 0.6, metalness: 0.18, nrm: 0.35 },
+  barrel: { tex: 'metal', uv: 1.2, color: 0xb03a2e, roughness: 0.5, metalness: 0.6, nrm: 0.45 },
+  blackMetal: { color: 0x24262b, roughness: 0.5, metalness: 0.8, grain: 0.22, uv: 2 },
+  rubber: { color: 0x1c1c1e, roughness: 0.95, metalness: 0.0, grain: 0.3, uv: 2 },
   // -- expansion materials --
-  brick: { tex: 'brick', uv: 2.4, roughness: 0.9, metalness: 0.02 },
-  floorTile: { tex: 'floorTile', uv: 2, roughness: 0.55, metalness: 0.05 },
-  diamondPlate: { tex: 'diamondPlate', uv: 1.4, roughness: 0.45, metalness: 0.7 },
+  brick: { tex: 'brick', uv: 2.4, roughness: 0.9, metalness: 0.02, nrm: 0.75 },
+  floorTile: { tex: 'floorTile', uv: 2, roughness: 0.55, metalness: 0.05, nrm: 0.5 },
+  diamondPlate: { tex: 'diamondPlate', uv: 1.4, roughness: 0.45, metalness: 0.7, nrm: 0.85 },
   chainlink: { tex: 'chainlink', uv: 1, roughness: 0.5, metalness: 0.6, transparent: true, alphaTest: 0.35, side: 'double' },
-  rustMetal: { tex: 'rustMetal', uv: 2, roughness: 0.8, metalness: 0.5 },
-  tarp: { tex: 'tarp', uv: 1.5, roughness: 0.95, metalness: 0.0 },
+  rustMetal: { tex: 'rustMetal', uv: 2, roughness: 0.8, metalness: 0.5, nrm: 0.65 },
+  tarp: { tex: 'tarp', uv: 1.5, roughness: 0.95, metalness: 0.0, nrm: 0.4 },
   windowDark: { tex: 'windowDark', uv: 1, roughness: 0.15, metalness: 0.6 },
-  woodPlanks: { tex: 'woodPlanks', uv: 1.2, roughness: 0.85, metalness: 0.02 },
-  ventGrille: { tex: 'ventGrille', uv: 1, roughness: 0.6, metalness: 0.5 },
+  woodPlanks: { tex: 'woodPlanks', uv: 1.2, roughness: 0.85, metalness: 0.02, nrm: 0.65 },
+  ventGrille: { tex: 'ventGrille', uv: 1, roughness: 0.6, metalness: 0.5, nrm: 0.75 },
   foliage: { tex: 'foliage', uv: 1, roughness: 1, metalness: 0, flatShading: true },
-  dumpsterGreen: { color: 0x2e4a3a, roughness: 0.55, metalness: 0.45 },
-  dumpsterBlue: { color: 0x2e3e5a, roughness: 0.55, metalness: 0.45 },
-  coneOrange: { color: 0xd85a1e, roughness: 0.7, metalness: 0.05 },
-  paintWhite: { color: 0xd8d8d4, roughness: 0.6, metalness: 0.1 },
-  soil: { color: 0x3a2e20, roughness: 1, metalness: 0 },
-  steel: { tex: 'metal', uv: 1.5, color: 0x8a9098, roughness: 0.35, metalness: 0.85 },
-  forklift: { color: 0xc89a1e, roughness: 0.55, metalness: 0.35 },
-  ammoBox: { color: 0x4a5038, roughness: 0.6, metalness: 0.35 },
+  dumpsterGreen: { color: 0x2e4a3a, roughness: 0.55, metalness: 0.45, grain: 0.25, uv: 2 },
+  dumpsterBlue: { color: 0x2e3e5a, roughness: 0.55, metalness: 0.45, grain: 0.25, uv: 2 },
+  coneOrange: { color: 0xd85a1e, roughness: 0.7, metalness: 0.05, grain: 0.2, uv: 1 },
+  paintWhite: { color: 0xd8d8d4, roughness: 0.6, metalness: 0.1, grain: 0.18, uv: 2 },
+  soil: { color: 0x3a2e20, roughness: 1, metalness: 0, grain: 0.45, uv: 3 },
+  steel: { tex: 'metal', uv: 1.5, color: 0x8a9098, roughness: 0.35, metalness: 0.85, nrm: 0.35 },
+  forklift: { color: 0xc89a1e, roughness: 0.55, metalness: 0.35, grain: 0.2, uv: 1.5 },
+  ammoBox: { color: 0x4a5038, roughness: 0.6, metalness: 0.35, grain: 0.25, uv: 1 },
 };
 
 // BoxGeometry face order: +x, -x, +y, -y, +z, -z (4 verts each).
@@ -101,6 +101,14 @@ class MapBuilder {
       metalness: d.metalness ?? 0.0,
     };
     if (d.tex) params.map = this.tex.get(d.tex, 1, 1, d.variant);
+    // baked Sobel normal maps add surface relief (rivets, planks, corrugation)
+    if (d.nrm && d.tex) {
+      params.normalMap = this.tex.getNormal(d.tex, 1, 1, d.variant);
+      params.normalScale = new THREE.Vector2(d.nrm, d.nrm);
+    } else if (d.grain) {
+      params.normalMap = this.tex.getNormal('micro', 1, 1);
+      params.normalScale = new THREE.Vector2(d.grain, d.grain);
+    }
     if (d.emissiveMap) {
       params.emissiveMap = params.map;
       params.emissive = new THREE.Color(0xffffff);
@@ -144,7 +152,7 @@ class MapBuilder {
     const mat = this.mat(matName);
     const geo = new THREE.BoxGeometry(sx, sy, sz);
     const uv = opts.uv ?? this.uvScale(matName);
-    if (uv && mat.map) scaleBoxUVs(geo, sx, sy, sz, uv);
+    if (uv && (mat.map || mat.normalMap)) scaleBoxUVs(geo, sx, sy, sz, uv);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(cx, cy, cz);
     if (opts.rotY) mesh.rotation.y = opts.rotY;
@@ -182,7 +190,7 @@ class MapBuilder {
     const mat = this.mat(matName);
     const geo = new THREE.CylinderGeometry(opts.rTop ?? r, r, h, opts.segments ?? 12, 1);
     const uv = opts.uv ?? this.uvScale(matName);
-    if (uv && mat.map) scaleCylinderUVs(geo, r, h, uv);
+    if (uv && (mat.map || mat.normalMap)) scaleCylinderUVs(geo, r, h, uv);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(cx, cy, cz);
     if (opts.rot) mesh.rotation.set(opts.rot.x || 0, opts.rot.y || 0, opts.rot.z || 0);

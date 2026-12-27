@@ -52,31 +52,38 @@ const GRENADE_DAMAGE = 135;
 
 function gunMaterials(textures) {
   const wear = textures ? textures.get('gunmetal', 1, 1) : null;
+  const wearNrm = textures ? textures.getNormal('gunmetal', 1, 1) : null;
+  const grainNrm = textures ? textures.getNormal('micro', 1, 1) : null;
+  const woodNrm = textures ? textures.getNormal('woodPlanks', 1, 1) : null;
   const camo = textures ? textures.get('camo', 1, 1, 'green') : null;
+  const nrm = (tex, s) => (tex ? { normalMap: tex, normalScale: new THREE.Vector2(s, s) } : {});
   return {
     // clearcoated physical materials give machined metal / polymer their sheen
     metal: new THREE.MeshPhysicalMaterial({
-      color: wear ? 0xffffff : 0x343941, map: wear, metalness: 0.75, roughness: 0.32,
-      clearcoat: 0.55, clearcoatRoughness: 0.28,
+      color: wear ? 0xc8ccd2 : 0x343941, map: wear, metalness: 0.75, roughness: 0.42,
+      clearcoat: 0.35, clearcoatRoughness: 0.4, ...nrm(wearNrm, 0.25),
     }),
     dark: new THREE.MeshPhysicalMaterial({
       color: 0x1d1f24, metalness: 0.5, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4,
+      ...nrm(grainNrm, 0.2),
     }),
     polymer: new THREE.MeshPhysicalMaterial({
       color: 0x26282d, metalness: 0.1, roughness: 0.72, clearcoat: 0.25, clearcoatRoughness: 0.6,
       sheen: 0.4, sheenColor: new THREE.Color(0x3a3f48), sheenRoughness: 0.8,
+      ...nrm(grainNrm, 0.3),
     }),
-    tan: new THREE.MeshStandardMaterial({ color: 0x8a7a58, metalness: 0.2, roughness: 0.7 }),
+    tan: new THREE.MeshStandardMaterial({ color: 0x8a7a58, metalness: 0.2, roughness: 0.7, ...nrm(grainNrm, 0.25) }),
     wood: new THREE.MeshPhysicalMaterial({
       color: 0x5e4a32, metalness: 0.05, roughness: 0.55, clearcoat: 0.5, clearcoatRoughness: 0.35,
+      ...nrm(woodNrm, 0.35),
     }),
-    glove: new THREE.MeshStandardMaterial({ color: 0x2e2a26, metalness: 0.05, roughness: 0.95 }),
+    glove: new THREE.MeshStandardMaterial({ color: 0x2e2a26, metalness: 0.05, roughness: 0.95, ...nrm(grainNrm, 0.35) }),
     sleeve: new THREE.MeshStandardMaterial({
       color: camo ? 0x8a8a8a : 0x3a3f32, map: camo, metalness: 0.05, roughness: 0.95,
     }),
     tritium: new THREE.MeshStandardMaterial({ color: 0x113311, emissive: 0x66ff88, emissiveIntensity: 2.4 }),
-    shell: new THREE.MeshStandardMaterial({ color: 0xa03028, metalness: 0.4, roughness: 0.5 }),
-    rubber: new THREE.MeshStandardMaterial({ color: 0x141416, metalness: 0.0, roughness: 0.95 }),
+    shell: new THREE.MeshStandardMaterial({ color: 0xa03028, metalness: 0.4, roughness: 0.5, ...nrm(grainNrm, 0.15) }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x141416, metalness: 0.0, roughness: 0.95, ...nrm(grainNrm, 0.3) }),
     lens: new THREE.MeshPhysicalMaterial({
       color: 0x0a1a2a, metalness: 0.9, roughness: 0.08, clearcoat: 1.0,
       emissive: 0x1a3a5a, emissiveIntensity: 0.35,
@@ -97,9 +104,14 @@ function addLimb(group, mat, from, to, thickness = 0.07) {
   const a = new THREE.Vector3(...from);
   const b = new THREE.Vector3(...to);
   const dist = a.distanceTo(b);
-  const m = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, 1), mat);
+  const geo = new THREE.BoxGeometry(thickness, thickness, dist);
+  // tile the sleeve texture along the limb — a single 0-1 UV stretched over
+  // the whole limb smears camo blotches into long bright stripes
+  const uv = geo.attributes.uv;
+  const reps = Math.max(1, Math.round(dist / 0.18));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * reps, uv.getY(i) * reps);
+  const m = new THREE.Mesh(geo, mat);
   m.position.copy(a).add(b).multiplyScalar(0.5);
-  m.scale.z = dist;
   m.lookAt(b);
   group.add(m);
   return m;
@@ -369,14 +381,20 @@ export class WeaponSystem {
     this.viewScene.add(this.viewCamera);
 
     // viewmodel lighting (independent of world time-of-day)
-    const amb = new THREE.AmbientLight(0xbfc8d8, 1.15);
+    // classic three-point setup: warm sun key + cool camera fill + strong rim
+    const amb = new THREE.AmbientLight(0xbfc8d8, 0.95);
     this.viewScene.add(amb);
-    const key = new THREE.DirectionalLight(0xffe0b8, 2.2);
+    const key = new THREE.DirectionalLight(0xffe0b8, 2.4);
     key.position.set(-0.5, 1, 0.6);
     this.viewScene.add(key);
     this.viewKeyLight = key; // direction synced with the world sun each frame
-    const rim = new THREE.DirectionalLight(0x88aaff, 0.7);
-    rim.position.set(0.8, 0.4, -1);
+    // camera-attached fill: keeps front faces readable at every view angle
+    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35);
+    fill.position.set(0.55, -0.25, 1);
+    this.viewScene.add(fill);
+    // rim from behind the weapon: cool edge light that separates it from the scene
+    const rim = new THREE.DirectionalLight(0x9db8ff, 0.85);
+    rim.position.set(0.8, 0.55, -1);
     this.viewScene.add(rim);
     this.viewFlashLight = new THREE.PointLight(0xffc070, 0, 3, 2);
     this.viewScene.add(this.viewFlashLight);

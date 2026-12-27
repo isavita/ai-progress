@@ -88,7 +88,57 @@ function makeTileableNoise(size, baseFreq, octaves, rng) {
   return canvas;
 }
 
+/**
+ * Sobel height→normal map baker. Reads the luminance of a painted canvas as a
+ * height field and produces a tangent-space normal map (OpenGL convention,
+ * matching three.js' flipY canvas upload: +green tilts toward +v). Wrapped
+ * sampling keeps the result tileable. Baked once per texture at load — adds
+ * rivets, plank gaps, corrugation and cracks real shading detail without
+ * any extra geometry.
+ */
+function heightToNormal(canvas, strength = 4) {
+  const size = canvas.width;
+  const src = canvas.getContext('2d').getImageData(0, 0, size, size).data;
+  const h = new Float32Array(size * size);
+  for (let i = 0; i < h.length; i++) {
+    h[i] = (src[i * 4] * 0.299 + src[i * 4 + 1] * 0.587 + src[i * 4 + 2] * 0.114) / 255;
+  }
+  const out = document.createElement('canvas');
+  out.width = out.height = size;
+  const octx = out.getContext('2d');
+  const img = octx.createImageData(size, size);
+  const at = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1))
+               - (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1));
+      const dy = (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1))
+               - (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1));
+      let nx = -dx * strength, ny = dy * strength, nz = 1;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      nx *= inv; ny *= inv; nz *= inv;
+      const i = (y * size + x) * 4;
+      img.data[i] = (nx * 0.5 + 0.5) * 255;
+      img.data[i + 1] = (ny * 0.5 + 0.5) * 255;
+      img.data[i + 2] = (nz * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  return out;
+}
+
 const PAINTERS = {
+  // fine grain height field — only ever used through its normal map to give
+  // flat-color materials (polymer, rubber, painted metal) a subtle surface.
+  // Smooth tileable value noise (NOT per-pixel static — that would bake
+  // extreme normals and shimmer under minification).
+  micro(ctx, size, rng) {
+    ctx.drawImage(makeTileableNoise(size, 16, 3, rng), 0, 0);
+    // compress contrast toward mid-gray so the baked normals stay gentle
+    ctx.fillStyle = 'rgba(128,128,128,0.6)';
+    ctx.fillRect(0, 0, size, size);
+  },
   asphalt(ctx, size, rng) {
     ctx.fillStyle = '#4b4f57';
     ctx.fillRect(0, 0, size, size);
@@ -873,6 +923,7 @@ export class TextureLibrary {
     this.renderer = renderer;
     this.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     this.base = new Map();
+    this.baseNormal = new Map();
     this.cache = new Map();
   }
 
@@ -913,6 +964,32 @@ export class TextureLibrary {
     if (this.cache.has(key)) return this.cache.get(key);
     const t = this._base(name);
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    this.cache.set(key, t);
+    return t;
+  }
+
+  /** Base normal map baked from a painter's luminance (cached per name+strength). */
+  _baseNormal(name, variant, strength = 3) {
+    const key = `${name}:${variant || ''}:${strength}`;
+    if (this.baseNormal.has(key)) return this.baseNormal.get(key);
+    const src = this._base(name, variant).image; // the painted canvas
+    const tex = new THREE.CanvasTexture(heightToNormal(src, strength));
+    tex.colorSpace = THREE.NoColorSpace; // normal data stays linear
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = this.anisotropy;
+    this.baseNormal.set(key, tex);
+    return tex;
+  }
+
+  /** Normal map with a given repeat; clones cached per (name, rx, ry, strength). */
+  getNormal(name, rx = 1, ry = 1, variant, strength = 3) {
+    const key = `nrm:${name}:${variant || ''}:${rx}:${ry}:${strength}`;
+    if (this.cache.has(key)) return this.cache.get(key);
+    const t = this._baseNormal(name, variant, strength).clone();
+    t.needsUpdate = true;
+    t.repeat.set(rx, ry);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = this.anisotropy;
     this.cache.set(key, t);
     return t;
   }

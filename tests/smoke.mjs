@@ -461,7 +461,7 @@ try {
   page2.on('console', (msg) => { if (msg.type() === 'error') errors2.push(`console: ${msg.text()}`); });
   const shot = (name) => page2.screenshot({ path: path.join(SHOTS, name), timeout: 120000 });
 
-  await page2.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await page2.goto(`${BASE}/?ao=0`, { waitUntil: 'domcontentloaded' }); // GTAO off: SwiftShader speed
   await page2.waitForFunction(() => window.__DEADZONE__ && window.__DEADZONE__.state === 'menu', null, { timeout: 150000, polling: 250 });
   await sleep(2500);
   await shot('menu.png');
