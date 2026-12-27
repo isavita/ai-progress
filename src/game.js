@@ -28,10 +28,12 @@ import { Enemy, ENEMY_TYPES } from './enemies/enemy.js';
 import { HUD } from './ui/hud.js';
 import { Menus } from './ui/menus.js';
 import { Bot } from './bot/bot.js';
+import { Operation } from './operation.js';
 
 const WEAPON_LABELS = {
   rifle: 'VK-7', smg: 'PDW-9', shotgun: 'M12', melee: 'MELEE',
   grenade: 'FRAG', barrel: 'BARREL', heavy: 'LMG', enemy: 'HOSTILE',
+  fuel: 'FUEL TANK', radar: 'RADAR DISH', juggernaut: 'JUGGERNAUT',
 };
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -64,6 +66,9 @@ export class Game {
     this.qualityOverride = null; // set by ?quality= for tests/demos
     this.bot = null;
     this._sunTimer = 0;
+    this.mode = 'waves'; // 'waves' | 'operation'
+    this.operation = new Operation(this);
+    this.victoryTimer = 0;
   }
 
   async init(onProgress = () => {}) {
@@ -270,7 +275,8 @@ export class Game {
 
   // --- state transitions ------------------------------------------------------
 
-  startRun() {
+  startRun(mode = this.mode) {
+    this.mode = mode === 'operation' ? 'operation' : 'waves';
     this.audio.ensure();
     this.score = 0;
     this.combo = 1;
@@ -279,6 +285,7 @@ export class Game {
     this.headshots = 0;
     this.deaths = 0;
     this.runTime = 0;
+    this.victoryTimer = 0;
     this.pendingExplosions.length = 0;
     this.clearSmoke();
     this.player.reset(this.map.playerSpawn);
@@ -291,6 +298,8 @@ export class Game {
     this.menus.hideAll();
     this.state = 'playing';
     this.input.enabled = true;
+    if (this.mode === 'operation') this.operation.start();
+    else this.operation.stop();
     if (!this.noLock) this.input.requestLock();
   }
 
@@ -317,6 +326,7 @@ export class Game {
     this.input.enabled = true;
     this.audio.respawn();
     this.hud.announce('REDEPLOYED', 'SCORE KEPT — STAY SHARP', 2.2);
+    if (this.mode === 'operation' && this.operation.active) this.operation.onRespawn();
     if (!this.noLock) this.input.requestLock();
   }
 
@@ -353,6 +363,8 @@ export class Game {
     this.manager.waveActive = false;
     this.weapons.weaponRoot.visible = false;
     this.clearSmoke();
+    this.operation.stop();
+    this.victoryTimer = 0;
     this.menuT = 0;
     this.menus.show('menu');
   }
@@ -419,6 +431,7 @@ export class Game {
     });
     this.hud.scorePopup(`+${points}${info.headshot ? ' ⌖' : ''}`, info.headshot);
     this.audio.killConfirm(info.headshot);
+    if (this.mode === 'operation') this.operation.onEnemyKilled(enemy);
   }
 
   onWeaponHit({ headshot, killed }) {
@@ -467,7 +480,7 @@ export class Game {
     const distToPlayer = pos.distanceTo(this.player.position);
     this.player.addTrauma(clamp(1 - distToPlayer / (radius * 3), 0, 1) * 0.75);
 
-    const label = kind === 'barrel' ? 'barrel' : 'grenade';
+    const label = kind === 'grenade' ? 'grenade' : kind;
     this.manager.explosionDamage(pos, radius, damage, label);
 
     // player damage (self-damage reduced for own grenades)
@@ -575,8 +588,37 @@ export class Game {
       const pos = barrel.pos.clone();
       this.map.removeBarrel(barrel);
       this.map.rebuildNav();
-      this.explode(pos, { radius: 6, damage: 125, source: 'barrel', kind: 'barrel' });
+      this.explode(pos, {
+        radius: barrel.blastRadius ?? 6,
+        damage: barrel.blastDamage ?? 125,
+        source: 'barrel',
+        kind: barrel.kind ?? 'barrel',
+      });
+      if (this.mode === 'operation') this.operation.onPropDestroyed(barrel);
     }
+  }
+
+  /** Operation mode: all objectives done — roll the victory screen. */
+  finishOperation() {
+    this.victoryTimer = 4.5;
+  }
+
+  _showVictory() {
+    this.state = 'victory';
+    this.input.enabled = false;
+    this.input.exitLock();
+    this.weapons.weaponRoot.visible = false;
+    const acc = this.weapons.stats.shotsFired > 0
+      ? Math.round((this.weapons.stats.shotsHit / this.weapons.stats.shotsFired) * 100)
+      : 0;
+    this.menus.showVictory({
+      score: this.score,
+      kills: this.kills,
+      wave: this.manager.wave,
+      accuracy: acc,
+      headshots: this.headshots,
+      timeSurvived: this.runTime,
+    });
   }
 
   // --- settings --------------------------------------------------------------------
@@ -591,6 +633,14 @@ export class Game {
       this.player.traumaScale = s.reduceShake ? 0.3 : 1;
     }
     this.reduceShake = s.reduceShake;
+    // difficulty: scales enemy damage and spawn pressure
+    this.difficulty = s.difficulty ?? 'regular';
+    const dmgScale = this.difficulty === 'recruit' ? 0.6 : this.difficulty === 'veteran' ? 1.35 : 1;
+    const spawnScale = this.difficulty === 'recruit' ? 1.3 : this.difficulty === 'veteran' ? 0.8 : 1;
+    if (this.manager) {
+      this.manager.enemyCtx.damageScale = dmgScale;
+      this.manager.spawnScale = spawnScale;
+    }
     if (this.audio) {
       this.audio.setVolumes({
         master: s.volMaster,
@@ -663,6 +713,7 @@ export class Game {
       case 'paused':
         break;
       case 'dead':
+      case 'victory':
         this.map.update(dt, this.time);
         this.effects.update(dt);
         break;
@@ -690,6 +741,11 @@ export class Game {
     this.map.update(dt, this.time);
     this.effects.update(dt);
     this.updateSmoke(dt);
+    if (this.mode === 'operation') this.operation.update(dt);
+    if (this.victoryTimer > 0) {
+      this.victoryTimer -= dt;
+      if (this.victoryTimer <= 0) this._showVictory();
+    }
 
     // combo decay
     if (this.comboTimer > 0) {
@@ -739,6 +795,7 @@ export class Game {
       score: this.score,
       combo: this.combo,
       time: this.time,
+      operation: this.mode === 'operation' ? this.operation.getHudState() : null,
     });
   }
 

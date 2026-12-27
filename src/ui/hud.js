@@ -42,6 +42,14 @@ export class HUD {
       scorePopups: document.getElementById('score-popups'),
       fps: document.getElementById('fps'),
       minimap: document.getElementById('minimap'),
+      objectivePanel: document.getElementById('objective-panel'),
+      objectiveTitle: document.getElementById('objective-title'),
+      objectiveDesc: document.getElementById('objective-desc'),
+      objectiveBarFill: document.getElementById('objective-bar-fill'),
+      objectiveProgressLabel: document.getElementById('objective-progress-label'),
+      bossBar: document.getElementById('boss-bar'),
+      bossName: document.getElementById('boss-name'),
+      bossBarFill: document.getElementById('boss-bar-fill'),
     };
     this.mmCtx = this.el.minimap.getContext('2d');
 
@@ -80,6 +88,8 @@ export class HUD {
     this.el.scorePopups.innerHTML = '';
     this.el.announce.classList.add('hidden');
     this.el.comboLabel.classList.add('hidden');
+    this.el.objectivePanel.classList.add('hidden');
+    this.el.bossBar.classList.add('hidden');
   }
 
   // --- minimap ---------------------------------------------------------------
@@ -133,7 +143,7 @@ export class HUD {
     this.mmScale = scale;
   }
 
-  _drawMinimap(player, manager, time) {
+  _drawMinimap(player, manager, time, operation = null) {
     const ctx = this.mmCtx;
     const size = 176;
     const scale = this.mmScale;
@@ -141,13 +151,27 @@ export class HUD {
     ctx.clearRect(0, 0, size, size);
     ctx.drawImage(this.mmStatic, 0, 0);
 
-    // barrels (known hazards)
+    // barrels (known hazards) — objective props in gold
     for (const b of this.game.map.barrels) {
       if (!b.alive) continue;
-      ctx.fillStyle = '#ff9040';
+      ctx.fillStyle = b.objective ? '#ffd34d' : '#ff9040';
       ctx.beginPath();
-      ctx.arc(toMap(b.pos.x), toMap(b.pos.z), 2.4, 0, 7);
+      ctx.arc(toMap(b.pos.x), toMap(b.pos.z), b.objective ? 3.2 : 2.4, 0, 7);
       ctx.fill();
+    }
+
+    // operation objective marker: pulsing gold diamond
+    if (operation && operation.marker) {
+      const mx = toMap(operation.marker.x);
+      const my = toMap(operation.marker.z);
+      const pulse = 5 + Math.sin(time * 5) * 1.8;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeStyle = '#ffd34d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-pulse, -pulse, pulse * 2, pulse * 2);
+      ctx.restore();
     }
 
     // enemies: visible close-up or recently fired
@@ -273,7 +297,7 @@ export class HUD {
   // --- per-frame update --------------------------------------------------------
 
   update(dt, s) {
-    const { player, weaponState, manager, score, combo, time } = s;
+    const { player, weaponState, manager, score, combo, time, operation } = s;
 
     // health
     const hp = Math.max(0, Math.round(player.health));
@@ -387,8 +411,35 @@ export class HUD {
       this.el.comboLabel.classList.add('hidden');
     }
 
+    // operation objective panel
+    if (operation) {
+      this.el.objectivePanel.classList.remove('hidden');
+      this.el.objectiveTitle.textContent = `OBJECTIVE ${operation.index + 1}/${operation.total}`;
+      this.el.objectiveDesc.textContent = operation.title;
+      if (operation.progress) {
+        const pct = clamp(operation.progress.value / operation.progress.need, 0, 1);
+        this.el.objectiveBarFill.style.width = `${pct * 100}%`;
+        this.el.objectiveProgressLabel.textContent = operation.progress.label;
+      } else {
+        this.el.objectiveBarFill.style.width = '0%';
+        this.el.objectiveProgressLabel.textContent = operation.desc;
+      }
+    } else {
+      this.el.objectivePanel.classList.add('hidden');
+    }
+
+    // boss health bar
+    const boss = manager.enemies.find((e) => e.alive && e.type.boss);
+    if (boss) {
+      this.el.bossBar.classList.remove('hidden');
+      this.el.bossName.textContent = boss.type.label;
+      this.el.bossBarFill.style.width = `${clamp(boss.hp / boss.maxHp, 0, 1) * 100}%`;
+    } else {
+      this.el.bossBar.classList.add('hidden');
+    }
+
     // minimap
-    this._drawMinimap(player, manager, time);
+    this._drawMinimap(player, manager, time, operation);
 
     // fps (measured against the real clock, not the clamped game dt)
     const now = performance.now();

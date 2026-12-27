@@ -21,8 +21,14 @@ async function boot() {
     game.qualityOverride = params.get('quality');
     game.quality = game.qualityOverride;
   }
+  if (params.get('mode') === 'operation') game.mode = 'operation';
 
   await game.init(setLoading);
+
+  if (params.get('difficulty')) {
+    game.menus.settings.difficulty = params.get('difficulty');
+    game.applySettings(game.menus.settings);
+  }
 
   // ?manual=1 — don't run the rAF loop; frames are driven via debug.frame(dt)
   // (used by the frame-stepped video recorder for perfectly smooth output)

@@ -31,6 +31,7 @@ export class EnemyManager {
       smokeClouds: ctx.smokeClouds,
       manager: this,
       time: 0,
+      damageScale: 1,
     };
 
     this.wave = 0;
@@ -41,6 +42,7 @@ export class EnemyManager {
     this.targetAlive = 3;
     this.spawnInterval = 1.5;
     this.spawnTimer = 0;
+    this.spawnScale = 1;
     this.totalKills = 0;
     this.enabled = true;
   }
@@ -56,11 +58,30 @@ export class EnemyManager {
     this.killsThisWave = 0;
     this.killsNeeded = 5 + n * 3;
     this.targetAlive = Math.min(2 + n, 9);
-    this.spawnInterval = Math.max(0.65, 1.6 - n * 0.06);
+    this.spawnInterval = Math.max(0.65, 1.6 - n * 0.06) * (this.spawnScale ?? 1);
     this.spawnTimer = 0.8;
     this.waveActive = true;
     this.ctx.audio.waveStart(n);
     if (this.ctx.onWaveStart) this.ctx.onWaveStart(n);
+    // boss wave: a juggernaut leads every fifth wave
+    if (n % 5 === 0) this.spawnBoss();
+  }
+
+  /** Spawn a boss juggernaut at a spawn point far from the player. */
+  spawnBoss() {
+    const sp = this._pickSpawnPoint();
+    return this.spawnAt('juggernaut', sp.x, sp.z);
+  }
+
+  /** Spawn a specific enemy type at an explicit position (operation mode). */
+  spawnAt(typeId, x, z) {
+    const type = ENEMY_TYPES[typeId] ?? ENEMY_TYPES.grunt;
+    const pos = new THREE.Vector3(x, 0.05, z);
+    const enemy = new Enemy(type, pos, this.enemyCtx);
+    this.enemies.push(enemy);
+    this.ctx.effects.spawnBeacon(pos);
+    if (type.boss && this.ctx.onBossSpawn) this.ctx.onBossSpawn(enemy);
+    return enemy;
   }
 
   reset() {

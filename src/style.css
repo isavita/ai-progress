@@ -677,3 +677,91 @@ body.cine #fps { display: none; }
 .loading-text { font-family: var(--font-mono); font-size: 12px; letter-spacing: 4px; color: var(--amber); }
 .loading-bar { width: 300px; height: 3px; background: rgba(255, 255, 255, 0.1); }
 .loading-fill { height: 100%; width: 0%; background: var(--amber); transition: width 0.25s; }
+
+/* --- operation mode: objective panel + boss bar --- */
+#objective-panel {
+  position: absolute;
+  top: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 300px;
+  max-width: 420px;
+  text-align: center;
+  padding: 10px 18px 12px;
+  background: linear-gradient(180deg, rgba(10, 14, 18, 0.82), rgba(10, 14, 18, 0.55));
+  border: 1px solid var(--amber-dim);
+  border-top: 2px solid var(--amber);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+#objective-title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--amber);
+}
+#objective-desc {
+  font-family: var(--font-display);
+  font-size: 15px;
+  letter-spacing: 2px;
+  color: #fff;
+  margin-top: 4px;
+}
+#objective-bar {
+  height: 4px;
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+#objective-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--amber), var(--gold, #ffd34d));
+  transition: width 0.2s linear;
+}
+#objective-progress-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: 5px;
+}
+#boss-bar {
+  position: absolute;
+  top: 236px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 380px;
+  text-align: center;
+  pointer-events: none;
+}
+#boss-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 5px;
+  color: #ff6a4d;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  margin-bottom: 4px;
+}
+#boss-bar-track {
+  height: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 90, 60, 0.5);
+}
+#boss-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #b03a2e, #ff6a4d);
+  transition: width 0.15s linear;
+}
+.btn-operation { border-color: rgba(125, 255, 154, 0.4); color: #7dff9a; }
+.btn-operation:hover { color: #0a140d; background: #7dff9a; }
+.victory-title { color: #7dff9a; }
+.victory-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--amber);
+  margin: -8px 0 18px;
+}
+.victory-bg { background: radial-gradient(ellipse at center, rgba(20, 40, 24, 0.55), rgba(5, 7, 10, 0.92)); }

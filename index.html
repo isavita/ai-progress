@@ -29,6 +29,18 @@
       <div id="autopilot" class="hidden">◉ AUTOPILOT // DEMO REEL</div>
     </div>
 
+    <div id="objective-panel" class="hidden">
+      <div id="objective-title">OBJECTIVE 1/6</div>
+      <div id="objective-desc">Secure the perimeter</div>
+      <div id="objective-bar"><div id="objective-bar-fill"></div></div>
+      <div id="objective-progress-label"></div>
+    </div>
+
+    <div id="boss-bar" class="hidden">
+      <div id="boss-name">JUGGERNAUT</div>
+      <div id="boss-bar-track"><div id="boss-bar-fill"></div></div>
+    </div>
+
     <div id="killfeed"></div>
 
     <div id="crosshair">
@@ -93,6 +105,7 @@
       </div>
       <div class="menu-buttons">
         <button id="btn-deploy" class="btn btn-primary">DEPLOY</button>
+        <button id="btn-operation" class="btn btn-operation">OPERATION</button>
         <button id="btn-controls" class="btn">CONTROLS</button>
         <button id="btn-settings" class="btn">SETTINGS</button>
       </div>
@@ -140,6 +153,28 @@
     </div>
   </div>
 
+  <!-- ===================== VICTORY ===================== -->
+  <div id="victory" class="screen hidden">
+    <div class="menu-bg victory-bg"></div>
+    <div class="menu-content">
+      <div class="panel-title victory-title">OPERATION COMPLETE</div>
+      <div class="victory-sub">EXFILTRATION SUCCESSFUL — BLACKSITE SECURED</div>
+      <div class="death-stats">
+        <div class="stat"><span class="stat-label">SCORE</span><span class="stat-value" id="vstat-score">0</span></div>
+        <div class="stat"><span class="stat-label">KILLS</span><span class="stat-value" id="vstat-kills">0</span></div>
+        <div class="stat"><span class="stat-label">WAVE REACHED</span><span class="stat-value" id="vstat-wave">1</span></div>
+        <div class="stat"><span class="stat-label">ACCURACY</span><span class="stat-value" id="vstat-acc">0%</span></div>
+        <div class="stat"><span class="stat-label">HEADSHOTS</span><span class="stat-value" id="vstat-hs">0</span></div>
+        <div class="stat"><span class="stat-label">OPERATION TIME</span><span class="stat-value" id="vstat-time">0:00</span></div>
+      </div>
+      <div id="vnew-highscore" class="hidden">NEW HIGH SCORE</div>
+      <div class="menu-buttons">
+        <button id="btn-victory-restart" class="btn btn-primary">NEW OPERATION</button>
+        <button id="btn-victory-quit" class="btn btn-danger">QUIT TO MENU</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== SETTINGS ===================== -->
   <div id="settings" class="screen hidden">
     <div class="menu-bg"></div>
@@ -177,6 +212,15 @@
             <option value="high">HIGH (MSAA + BLOOM + SHADOWS)</option>
             <option value="medium">MEDIUM (BLOOM, NO MSAA)</option>
             <option value="low">LOW (PERFORMANCE)</option>
+          </select>
+          <span class="setting-value"></span>
+        </label>
+        <label class="setting-row">
+          <span>DIFFICULTY</span>
+          <select id="set-difficulty">
+            <option value="recruit">RECRUIT (SOFTER ENEMIES, SLOWER SPAWNS)</option>
+            <option value="regular">REGULAR (INTENDED EXPERIENCE)</option>
+            <option value="veteran">VETERAN (HARDER, FASTER SPAWNS)</option>
           </select>
           <span class="setting-value"></span>
         </label>

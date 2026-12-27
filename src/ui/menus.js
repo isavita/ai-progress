@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS = {
   volSfx: 0.9,
   volMusic: 0.45,
   quality: 'high',
+  difficulty: 'regular',
   invertY: false,
   reduceShake: false,
 };
@@ -34,6 +35,7 @@ export class Menus {
       menu: document.getElementById('menu'),
       pause: document.getElementById('pause'),
       death: document.getElementById('death'),
+      victory: document.getElementById('victory'),
       settings: document.getElementById('settings'),
       controls: document.getElementById('controls'),
       loading: document.getElementById('loading'),
@@ -104,6 +106,22 @@ export class Menus {
     this.show('death');
   }
 
+  showVictory(stats) {
+    document.getElementById('vstat-score').textContent = Math.floor(stats.score).toLocaleString('en-US');
+    document.getElementById('vstat-kills').textContent = stats.kills;
+    document.getElementById('vstat-wave').textContent = stats.wave;
+    document.getElementById('vstat-acc').textContent = `${stats.accuracy}%`;
+    document.getElementById('vstat-hs').textContent = stats.headshots;
+    document.getElementById('vstat-time').textContent = formatTime(stats.timeSurvived);
+    const isHigh = stats.score > this.highScore;
+    document.getElementById('vnew-highscore').classList.toggle('hidden', !isHigh);
+    if (isHigh) {
+      this.highScore = Math.floor(stats.score);
+      try { localStorage.setItem('deadzone.highscore', String(this.highScore)); } catch (e) { /* ignore */ }
+    }
+    this.show('victory');
+  }
+
   // --- wiring -----------------------------------------------------------------
 
   _bindButtons() {
@@ -117,7 +135,8 @@ export class Menus {
       el.addEventListener('mouseenter', () => this.game.audio.uiHover());
     };
 
-    click('btn-deploy', () => this.game.startRun());
+    click('btn-deploy', () => this.game.startRun('waves'));
+    click('btn-operation', () => this.game.startRun('operation'));
     click('btn-controls', () => { this.returnTo = 'menu'; this.show('controls'); });
     click('btn-settings', () => { this.returnTo = 'menu'; this.show('settings'); });
     click('btn-resume', () => this.game.resume());
@@ -127,6 +146,8 @@ export class Menus {
     click('btn-redeploy', () => this.game.respawn());
     click('btn-death-restart', () => this.game.restartRun());
     click('btn-death-quit', () => this.game.quitToMenu());
+    click('btn-victory-restart', () => this.game.startRun('operation'));
+    click('btn-victory-quit', () => this.game.quitToMenu());
     click('btn-settings-back', () => {
       this.saveSettings();
       this.show(this.returnTo);
@@ -159,6 +180,13 @@ export class Menus {
     quality.value = s.quality;
     quality.addEventListener('change', () => {
       s.quality = quality.value;
+      this.game.applySettings(s);
+    });
+
+    const difficulty = document.getElementById('set-difficulty');
+    difficulty.value = s.difficulty ?? 'regular';
+    difficulty.addEventListener('change', () => {
+      s.difficulty = difficulty.value;
       this.game.applySettings(s);
     });
 

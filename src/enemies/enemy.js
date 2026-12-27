@@ -46,6 +46,14 @@ export const ENEMY_TYPES = {
     viewRange: 68, preferredRange: [24, 48], spread: 0.014, reaction: 0.65,
     score: 250, turnSpeed: 3.6, tracer: 0xff3322,
   },
+  juggernaut: {
+    id: 'juggernaut', label: 'JUGGERNAUT', hp: 900, speed: 1.9, scale: 1.35,
+    uniform: 0x2e2a26, vest: 0x1a1816, skin: 0x7a5a44, camo: 'black',
+    visorGlow: 0x5a1a0a, accent: 0xb03a2e,
+    weapon: 'heavy', damage: 14, burst: 12, burstGap: 0.08, cooldown: [0.9, 1.4],
+    viewRange: 60, preferredRange: [8, 26], spread: 0.05, reaction: 0.5,
+    score: 1000, turnSpeed: 2.8, tracer: 0xff5533, boss: true,
+  },
 };
 
 let _enemyId = 0;
@@ -866,7 +874,7 @@ export class Enemy {
     if (playerHit && playerDist < maxDist) {
       end = playerHit;
       const falloff = clamp(1 - (playerDist / 70) * 0.4, 0.6, 1);
-      player.damage(this.type.damage * falloff, this.position);
+      player.damage(this.type.damage * falloff * (this.ctx.damageScale ?? 1), this.position);
       this.ctx.effects.bloodBurst(playerHit, dir);
     } else if (worldHit) {
       end = worldHit.point;

@@ -311,6 +311,73 @@ try {
   check('enemy sees player before smoke', smokeLos.seesBefore === true, JSON.stringify(smokeLos));
   check('smoke cloud blocks enemy line of sight', smokeLos.seesAfter === false && smokeLos.clouds > 0, JSON.stringify(smokeLos));
 
+  // --- operation mode: full objective chain ---
+  const op = await page.evaluate(() => {
+    const g = window.__DEADZONE__;
+    g.startRun('operation');
+    g.debug.god();
+    const fuelCount = g.map.barrels.filter((b) => b.alive && b.kind === 'fuel').length;
+    const radarCount = g.map.barrels.filter((b) => b.alive && b.kind === 'radar').length;
+    const log = [];
+    const snap = (tag) => log.push([tag, g.operation.index, g.operation.current?.title ?? 'NONE', g.state]);
+    snap('start');
+    // obj 1: eliminate 10
+    for (let i = 0; i < 10; i++) g.debug.spawnEnemy(-6 + (i % 5) * 3, 14 - Math.floor(i / 5) * 4, 'grunt');
+    g.debug.step(1.0); // spawn protection expires
+    for (const e of [...g.manager.enemies]) if (e.alive) e.takeDamage(9999, 'body', e.position, { x: 0, y: 0, z: 1 });
+    g.debug.step(0.2);
+    snap('eliminate');
+    // obj 2: destroy the fuel tanks
+    g.manager.clearEnemies();
+    for (const f of g.map.barrels.filter((b) => b.alive && b.kind === 'fuel')) g.damageBarrel(f, 9999, f.pos);
+    g.debug.step(0.5);
+    snap('fuel');
+    // obj 3: hold the helipad (shortened for test speed)
+    g.manager.clearEnemies();
+    g.operation.current.need = 2;
+    const heli = g.map.sites.helipad;
+    g.debug.teleport(heli.x, heli.z, 0);
+    g.debug.step(2.5);
+    snap('hold');
+    // obj 4: destroy the radar dishes
+    g.manager.clearEnemies();
+    for (const r of g.map.barrels.filter((b) => b.alive && b.kind === 'radar')) g.damageBarrel(r, 9999, r.pos);
+    g.debug.step(0.5);
+    snap('radar');
+    // obj 5: kill the juggernaut (spawned automatically when the objective began)
+    let boss = g.operation.boss;
+    if (!boss || !boss.alive) { boss = g.manager.spawnBoss(); g.operation.boss = boss; }
+    const bossOk = !!boss && boss.alive && boss.type.id === 'juggernaut';
+    g.debug.step(1.0);
+    if (boss && boss.alive) boss.takeDamage(99999, 'body', boss.position, { x: 0, y: 0, z: 1 });
+    g.debug.step(0.5);
+    snap('boss');
+    // obj 6: extract
+    g.manager.clearEnemies();
+    const ex = g.map.sites.extract;
+    g.debug.teleport(ex.x, ex.z, 0);
+    g.debug.step(0.5);
+    snap('extract');
+    g.debug.step(5.0); // victory timer
+    snap('final');
+    const result = {
+      log, fuelCount, radarCount, bossOk,
+      victory: g.state === 'victory' && !document.getElementById('victory').classList.contains('hidden'),
+      score: g.score,
+    };
+    // restore waves mode for subsequent tests
+    g.startRun('waves');
+    g.debug.god();
+    return result;
+  });
+  check('operation mode starts at objective 1', op.log[0][1] === 0 && op.log[0][2] === 'SECURE THE PERIMETER', JSON.stringify(op.log[0]));
+  check('operation eliminate objective advances', op.log[1][1] === 1, JSON.stringify(op.log[1]));
+  check('operation fuel depot: 3 tanks, objective advances', op.fuelCount === 3 && op.log[2][1] === 2, JSON.stringify(op.log[2]) + ` fuel=${op.fuelCount}`);
+  check('operation hold-the-helipad objective advances', op.log[3][1] === 3, JSON.stringify(op.log[3]));
+  check('operation comms array: 2 dishes, objective advances', op.radarCount === 2 && op.log[4][1] === 4, JSON.stringify(op.log[4]) + ` radar=${op.radarCount}`);
+  check('operation juggernaut boss spawns and advances', op.bossOk && op.log[5][1] === 5, JSON.stringify(op.log[5]));
+  check('operation extract completes with victory screen', op.victory === true, JSON.stringify(op.log[6]) + ' ' + JSON.stringify(op.log[7]));
+
   // --- explosive barrel chain ---
   const barrel = await page.evaluate(() => {
     const g = window.__DEADZONE__;

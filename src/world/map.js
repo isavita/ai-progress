@@ -427,40 +427,261 @@ class MapBuilder {
   }
 
   barrel(cx, cz) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
     const mat = this.mat('barrel');
     const geo = new THREE.CylinderGeometry(0.36, 0.36, 1.05, 14, 1);
     scaleCylinderUVs(geo, 0.36, 1.05, 1.2);
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(cx, 0.525, cz);
+    mesh.position.set(0, 0.525, 0);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    this.group.add(mesh);
+    g.add(mesh);
     // rim rings
     const rimGeo = new THREE.TorusGeometry(0.36, 0.03, 6, 14);
     const rimMat = this.mat('metalDark');
     for (const y of [0.25, 0.8]) {
       const rim = new THREE.Mesh(rimGeo, rimMat);
       rim.rotation.x = Math.PI / 2;
-      rim.position.set(cx, y, cz);
-      this.group.add(rim);
+      rim.position.set(0, y, 0);
+      g.add(rim);
     }
     // hazard label
     const label = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), this.mat('hazard'));
-    label.position.set(cx, 0.55, cz + 0.365);
-    this.group.add(label);
+    label.position.set(0, 0.55, 0.365);
+    g.add(label);
+    this.group.add(g);
 
     const collider = this.physics.addCentered(cx, 0.525, cz, 0.72, 1.05, 0.72, 'barrel', 'metal');
-    const barrel = { mesh, collider, pos: new THREE.Vector3(cx, 0.525, cz), health: 35, alive: true, group: this.group, rims: [] };
-    collider.barrel = barrel;
-    this.barrels.push(barrel);
-    return barrel;
+    return this._registerDestructible({
+      group: g, collider, pos: new THREE.Vector3(cx, 0.525, cz),
+      health: 35, kind: 'barrel', blastRadius: 6, blastDamage: 125, label: 'BARREL',
+    });
+  }
+
+  /**
+   * Register a destructible prop for the weapon-hit pipeline (weapons check
+   * hit.collider.barrel) and for chain explosions. Props can be multi-mesh
+   * groups (fuel tanks, radar dishes) with custom blast parameters.
+   */
+  _registerDestructible({ group, collider, pos, health, kind = 'barrel', blastRadius = 6, blastDamage = 125, objective = false, label = '', ownMaterials = [] }) {
+    const prop = {
+      mesh: group, group, collider, pos,
+      health, maxHealth: health, alive: true,
+      kind, blastRadius, blastDamage, objective, label, ownMaterials,
+    };
+    collider.barrel = prop;
+    this.barrels.push(prop);
+    return prop;
   }
 
   removeBarrel(barrel) {
     barrel.alive = false;
-    this.group.remove(barrel.mesh);
-    barrel.mesh.geometry.dispose();
+    const obj = barrel.group ?? barrel.mesh;
+    this.group.remove(obj);
+    obj.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+    for (const m of barrel.ownMaterials ?? []) m.dispose();
     this.physics.removeCollider(barrel.collider);
+  }
+
+  /** Large explosive fuel storage tank — operation objective prop. */
+  fuelDepotTank(cx, cz) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    const R = 2.1, H = 4.6;
+    const bodyGeo = new THREE.CylinderGeometry(R, R, H, 20, 1);
+    scaleCylinderUVs(bodyGeo, R, H, 2.5);
+    const body = new THREE.Mesh(bodyGeo, this.mat('rustMetal'));
+    body.position.y = H / 2 + 0.3;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+    // dome top
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), this.mat('rustMetal'));
+    dome.position.y = H + 0.3;
+    dome.castShadow = true;
+    g.add(dome);
+    // ribs + hazard band
+    for (const y of [1.2, 2.6, 4.0]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(R + 0.02, 0.06, 6, 24), this.mat('metalDark'));
+      band.rotation.x = Math.PI / 2;
+      band.position.y = y;
+      g.add(band);
+    }
+    const haz = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.03, R + 0.03, 0.5, 20, 1, true), this.mat('hazard'));
+    haz.position.y = 1.8;
+    g.add(haz);
+    // ladder up the side
+    for (const s of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, H, 0.06), this.mat('metalDark'));
+      rail.position.set(s * 0.25, H / 2 + 0.3, R + 0.08);
+      g.add(rail);
+    }
+    for (let y = 0.6; y < H; y += 0.4) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.04), this.mat('metalDark'));
+      rung.position.set(0, y, R + 0.08);
+      g.add(rung);
+    }
+    // outlet pipe
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.6, 8), this.mat('steel'));
+    pipe.rotation.z = Math.PI / 2;
+    pipe.position.set(R + 0.7, 0.5, 0);
+    g.add(pipe);
+    this.group.add(g);
+    // concrete base slab
+    this.block(cx, cz, R * 2 + 0.8, R * 2 + 0.8, 0, 0.3, 'concreteDark', { collider: false });
+    const collider = this.physics.addCentered(cx, H / 2 + 0.3, cz, R * 2, H + 0.6, R * 2, 'barrel', 'metal');
+    return this._registerDestructible({
+      group: g, collider, pos: new THREE.Vector3(cx, 1.6, cz),
+      health: 160, kind: 'fuel', blastRadius: 10, blastDamage: 220,
+      objective: true, label: 'FUEL TANK',
+    });
+  }
+
+  /** Radar dish on a pedestal — operation objective prop. */
+  radarDish(cx, cz, rotY = 0) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    g.rotation.y = rotY;
+    const dishMat = new THREE.MeshStandardMaterial({
+      color: 0xd8d4c8, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide,
+    });
+    // pedestal + yoke
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 1.6, 10), this.mat('concreteDark'));
+    ped.position.y = 0.8;
+    ped.castShadow = true;
+    ped.receiveShadow = true;
+    g.add(ped);
+    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, 0.3), this.mat('metalDark'));
+    yoke.position.y = 1.8;
+    g.add(yoke);
+    // dish: shallow open funnel tilted toward the sky
+    const dishPivot = new THREE.Group();
+    dishPivot.position.y = 2.15;
+    dishPivot.rotation.x = -0.55;
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.25, 0.55, 20, 1, true), dishMat);
+    dish.castShadow = true;
+    dishPivot.add(dish);
+    // feed horn on struts
+    const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.5, 8), this.mat('metalDark'));
+    horn.position.y = 0.75;
+    dishPivot.add(horn);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.04), this.mat('metalDark'));
+      strut.position.set(Math.cos(a) * 0.55, 0.4, Math.sin(a) * 0.55);
+      strut.rotation.z = Math.cos(a) * 0.5;
+      strut.rotation.x = -Math.sin(a) * 0.5;
+      dishPivot.add(strut);
+    }
+    g.add(dishPivot);
+    // equipment box at the base
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 0.5), this.mat('metalDark'));
+    box.position.set(0.9, 0.35, 0.4);
+    box.castShadow = true;
+    g.add(box);
+    this.group.add(g);
+    // collider covers pedestal + dish volume so shots register
+    const collider = this.physics.addCentered(cx, 1.9, cz, 3.0, 3.6, 3.0, 'barrel', 'metal');
+    return this._registerDestructible({
+      group: g, collider, pos: new THREE.Vector3(cx, 2.0, cz),
+      health: 90, kind: 'radar', blastRadius: 5, blastDamage: 90,
+      objective: true, label: 'RADAR DISH', ownMaterials: [dishMat],
+    });
+  }
+
+  /** Burnt-out vehicle wreck for the boneyard. */
+  wreck(cx, cz, alongX = false, rotY = 0) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    g.rotation.y = rotY;
+    const burnt = new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.9, metalness: 0.4 });
+    const L = 4.2, W = 2.0;
+    const sx = alongX ? L : W, sz = alongX ? W : L;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.8, sz), burnt);
+    body.position.y = 0.85;
+    body.rotation.z = alongX ? 0 : 0.06; // settled on one side
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 1.9 : W * 0.9, 0.9, alongX ? W * 0.9 : 1.9), burnt);
+    cabin.position.set(alongX ? -0.4 : 0, 1.7, alongX ? 0 : -0.4);
+    cabin.castShadow = true;
+    g.add(cabin);
+    // missing wheels: bare axles + one flat tire
+    for (const s of [-1, 1]) {
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, W, 6), this.mat('metalDark'));
+      if (alongX) {
+        axle.rotation.x = Math.PI / 2; // axis along Z
+        axle.position.set(s * 1.35, 0.4, 0);
+      } else {
+        axle.rotation.z = Math.PI / 2; // axis along X
+        axle.position.set(0, 0.4, s * 1.35);
+      }
+      g.add(axle);
+    }
+    const flat = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.25, 12), this.mat('rubber'));
+    flat.rotation.z = Math.PI / 2;
+    flat.position.set(alongX ? 1.35 : W / 2, 0.3, alongX ? W / 2 : 1.35);
+    flat.scale.y = 0.6;
+    g.add(flat);
+    this.group.add(g);
+    this.physics.addCentered(cx, 0.9, cz, alongX ? L : W, 1.8, alongX ? W : L, 'world', 'metal');
+    return g;
+  }
+
+  /** Tall antenna mast with crossbars and a blinking beacon. */
+  antennaMast(cx, cz, h = 10) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, h, 8), this.mat('metalDark'));
+    mast.position.y = h / 2;
+    mast.castShadow = true;
+    g.add(mast);
+    for (let i = 1; i <= 3; i++) {
+      const y = (h / 4) * i;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.6 - i * 0.3, 0.06, 0.06), this.mat('metalDark'));
+      bar.position.y = y;
+      bar.rotation.y = i * 0.7;
+      g.add(bar);
+    }
+    // dish-ish microwave drum
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.5, 10), this.mat('paintWhite'));
+    drum.rotation.z = Math.PI / 2;
+    drum.position.set(0.5, h * 0.66, 0);
+    g.add(drum);
+    // beacon
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0x330808, emissive: 0xff2211, emissiveIntensity: 2.5 });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 5), beaconMat);
+    beacon.position.y = h + 0.1;
+    g.add(beacon);
+    this.group.add(g);
+    this.animated.push((t) => {
+      beaconMat.emissiveIntensity = Math.sin(t * 2.2 + cx) > 0.6 ? 2.5 : 0.15;
+    });
+    this.physics.addCentered(cx, h / 2, cz, 0.5, h, 0.5, 'world', 'metal');
+    return g;
+  }
+
+  /** Wooden cable spool lying on its side. */
+  cableSpool(cx, cz, rotY = 0) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    g.rotation.y = rotY;
+    const woodMat = this.mat('woodPlanks');
+    for (const s of [-1, 1]) {
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.1, 14), woodMat);
+      flange.rotation.z = Math.PI / 2;
+      flange.position.x = s * 0.55;
+      flange.castShadow = true;
+      g.add(flange);
+    }
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.0, 12), this.mat('rubber'));
+    core.rotation.z = Math.PI / 2;
+    g.add(core);
+    this.group.add(g);
+    this.physics.addCentered(cx, 0.85, cz, 1.9, 1.7, 1.9, 'world', 'wood');
+    return g;
   }
 
   lampPost(cx, cz, { light = false, flicker = false } = {}) {
@@ -2019,6 +2240,95 @@ export function buildMap(scene, physics, textures, quality = 'high') {
   b.ammoCrate(-18.5, 1.5);
   b.ammoCrate(14, 6);
 
+  // --- SW CORNER: fuel depot (operation objective) ----------------------------------
+  pad(-50, 47, 22, 22);
+  b.fuelDepotTank(-54, 41);
+  b.fuelDepotTank(-54, 52);
+  b.fuelDepotTank(-43, 47);
+  // pipes linking the tanks to the pump station
+  const pipeBetween = (x0, z0, x1, z1, y = 0.55, r = 0.14) => {
+    const dir = new THREE.Vector3(x1 - x0, 0, z1 - z0);
+    const len = dir.length();
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), b.mat('steel'));
+    pipe.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+    pipe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    pipe.castShadow = true;
+    b.group.add(pipe);
+  };
+  pipeBetween(-54, 43.2, -54, 49.8);
+  pipeBetween(-51.8, 47, -45.2, 47);
+  pipeBetween(-54, 44, -46, 55.5, 0.4, 0.1);
+  // pump station shed
+  b.block(-46, 57, 4, 3, 0, 2.6, 'rustMetal');
+  b.block(-46, 57, 4.4, 3.4, 2.6, 2.9, 'metal', { surface: 'metal' });
+  b.wallSign(-46, 1.9, 55.49, Math.PI, 2.4, 0.5, 'FUEL DEPOT|NO SMOKING|#8a2e22|#e8e0d0');
+  b.jerseyBarrier(-60, 47, false, { hazard: true });
+  b.jerseyBarrier(-39, 47, false, { hazard: true });
+  b.sandbagNest(-40, 54, false);
+  b.barrel(-58, 52);
+  b.barrel(-41, 53);
+  b.crate(-48, 52, 1.2);
+  b.lampPost(-58, 58, { light: quality === 'high' });
+
+  // --- SE CORNER: vehicle boneyard ----------------------------------------------------
+  pad(48, 47, 20, 18);
+  b.wreck(44, 42, false, 0.5);
+  b.wreck(53, 51, true, -0.8);
+  b.wreck(43, 55, false, 2.4);
+  b.tireStack(49, 41, 3);
+  b.tireStack(51, 45, 2);
+  b.tireStack(46, 52, 4);
+  b.crate(50, 55, 1.2);
+  b.crate(51.2, 55, 1.2);
+  b.crate(50.6, 55, 0.8, 1.2);
+  b.barrel(58, 52);
+  b.barrel(40, 48);
+  // hoist gantry over the yard
+  for (const [hx, hz] of [[45, 58], [55, 58]]) b.block(hx, hz, 0.4, 0.4, 0, 5, 'steel');
+  b.block(50, 58, 10.4, 0.4, 5, 5.4, 'steel');
+  b.wallSign(50, 4.6, 57.7, Math.PI, 3.0, 0.6, 'BONEYARD|AUTHORIZED ONLY|#1d2126|#e8b41c');
+
+  // --- NW CORNER: training grounds -----------------------------------------------------
+  pad(-48, -48, 20, 20);
+  // obstacle course: vault walls + balance beam
+  b.block(-54, -44, 6, 0.5, 0, 1.1, 'concrete');
+  b.block(-44, -54, 0.5, 6, 0, 1.1, 'concrete');
+  b.block(-50, -50, 4, 0.5, 0, 0.9, 'woodPlanks');
+  b.box(-48, 0.75, -46, 0.3, 0.15, 7, 'woodPlanks');
+  b.block(-48, -42.8, 0.6, 0.6, 0, 0.7, 'concreteDark');
+  b.block(-48, -49.2, 0.6, 0.6, 0, 0.7, 'concreteDark');
+  b.tireStack(-56, -52, 3);
+  b.tireStack(-52, -56, 2);
+  b.tireStack(-42, -44, 4);
+  b.tireStack(-46, -58, 3);
+  // target line facing +x with a sandbag berm behind
+  b.targetFrame(-58, -44);
+  b.targetFrame(-58, -48);
+  b.targetFrame(-58, -52);
+  b.block(-61, -48, 1.2, 12, 0, 2.0, 'sandbag');
+  b.ammoCrate(-46, -46);
+  b.ammoCrate(-50, -42);
+  b.block(-49.6, -40.5, 0.15, 0.15, 0, 2.6, 'metalDark');
+  b.block(-46.4, -40.5, 0.15, 0.15, 0, 2.6, 'metalDark');
+  b.wallSign(-48, 2.2, -40.5, 0, 3.2, 0.6, 'TRAINING GROUNDS|LIVE FIRE|#1d2126|#e8b41c');
+
+  // --- NE CORNER: comms array (operation objective) -------------------------------------
+  pad(48, -48, 20, 20);
+  b.radarDish(54, -54, 0.6);
+  b.radarDish(42, -52, -0.5);
+  b.antennaMast(58, -44, 12);
+  b.antennaMast(46, -58, 9);
+  b.generator(50, -42, true);
+  b.cableSpool(44, -44, 0.4);
+  b.cableSpool(57, -50, 1.2);
+  b.sandbagNest(46, -40, true);
+  b.jerseyBarrier(38, -46, false, { hazard: true });
+  b.barrel(52, -40);
+  b.crate(46, -50, 1.2);
+  b.block(43.4, -38.5, 0.15, 0.15, 0, 2.6, 'metalDark');
+  b.block(46.6, -38.5, 0.15, 0.15, 0, 2.6, 'metalDark');
+  b.wallSign(45, 2.2, -38.5, 0, 3.0, 0.6, 'COMMS ARRAY|RESTRICTED|#1d2126|#e8b41c');
+
   // --- ground decals -------------------------------------------------------------------------
   const decalMat = (color, opacity, map) => new THREE.MeshBasicMaterial({
     color, transparent: true, opacity, map, depthWrite: false,
@@ -2093,6 +2403,9 @@ export function buildMap(scene, physics, textures, quality = 'high') {
     // outer ring (round 3)
     { x: 56, z: 56 }, { x: -56, z: 56 }, { x: 60, z: -30 }, { x: -60, z: -30 },
     { x: 0, z: -60 }, { x: 36, z: 60 }, { x: -36, z: 60 }, { x: 60, z: 40 },
+    // corner districts (round 4)
+    { x: -60, z: 44 }, { x: -42, z: 60 }, { x: 52, z: 60 }, { x: 62, z: 52 },
+    { x: -58, z: -40 }, { x: -40, z: -58 }, { x: 52, z: -62 }, { x: 62, z: -38 },
   ];
 
   return {
@@ -2102,6 +2415,15 @@ export function buildMap(scene, physics, textures, quality = 'high') {
     spawnPoints,
     playerSpawn: { x: 0, z: 24, yaw: 0 },
     bounds: { min: -B, max: B },
+    // named locations used by the operation mode (objective markers)
+    sites: {
+      fuelDepot: { x: -49, z: 47 },
+      boneyard: { x: 48, z: 47 },
+      training: { x: -48, z: -48 },
+      commsArray: { x: 48, z: -50 },
+      helipad: { x: -14, z: 56 },
+      extract: { x: 0, z: 60 },
+    },
     removeBarrel: (barrel) => b.removeBarrel(barrel),
     rebuildNav: () => navGrid.build(physics.colliders, { agentRadius: 0.45, agentHeight: 1.8, stepHeight: 0.5 }),
     update(dt, t) {

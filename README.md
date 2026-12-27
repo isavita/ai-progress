@@ -140,6 +140,9 @@ sequence. The video is silent — mux your own music track in any editor.
   smoothing) with repathing, stuck detection and local separation steering —
   soldiers route around buildings to reach you.
 - Hitbox-based damage (head/body/limbs) and corpse cleanup.
+- **JUGGERNAUT boss**: a 900 HP heavy in powered exo-armor (1.35× scale,
+  heavy LMG, 1000 pts) — spawns every 5th wave and as the operation finale,
+  with a dedicated boss health bar.
 - **Care packages**: fallen enemies sometimes drop health or ammo pickups
   (glowing, bobbing crates) that you collect by walking over them.
 
@@ -155,16 +158,22 @@ sequence. The video is silent — mux your own music track in any editor.
   depot and chain-link fencing), **checkpoint plaza** (gate booths, barrier
   arms, monument, planters, benches, trees, waving flag) and a **rail yard**
   (gantry crane, rail tracks, flatbed railcar, pipe stacks, storage shed).
-- A new **outer ring** (the map grew from 96×96 to 128×128 m): a **helipad
-  with an animated helicopter** (spinning main + tail rotors) and windsock at
-  the south gate, a **shooting range** with lane dividers, bullseye targets
-  and a sandbag berm to the west, an **east container maze** with forklifts
-  and an open-front workshop, a **north tunnel portal** with a rail spur,
-  water tower and stacked containers, a second watchtower, plus field props
-  everywhere: burning barrels with firelight, tents, humvees with roof MGs,
-  diesel generators, floodlight towers, ammo crates and dish antennas.
+- An **outer ring**: a **helipad with an animated helicopter** (spinning main
+  + tail rotors) and windsock at the south gate, a **shooting range** with
+  lane dividers, bullseye targets and a sandbag berm to the west, an **east
+  container maze** with forklifts and an open-front workshop, a **north
+  tunnel portal** with a rail spur, water tower and stacked containers, a
+  second watchtower, plus field props everywhere: burning barrels with
+  firelight, tents, humvees with roof MGs, diesel generators, floodlight
+  towers, ammo crates and dish antennas.
+- Four **corner districts** that make the map a full traversal playground:
+  **fuel depot** (SW — three explosive storage tanks with chain reactions,
+  pump station, pipelines), **vehicle boneyard** (SE — burnt-out wrecks,
+  tire stacks, hoist gantry), **training grounds** (NW — obstacle course,
+  tire stacks, target line with berm) and **comms array** (NE — destructible
+  radar dishes, antenna masts with beacons, cable spools, generator).
 - All geometry is box/cylinder based with exact AABB colliders; static
-  geometry is merged per-material to keep draw calls low. 32 enemy spawn
+  geometry is merged per-material to keep draw calls low. 40 enemy spawn
   points across the whole map.
 
 **FX & audio (100% procedural)**
@@ -188,6 +197,30 @@ sequence. The video is silent — mux your own music track in any editor.
   **REDEPLOY** (keep your score) or **RESTART RUN**.
 - Endless waves with increasing enemy counts, types and health; wave-clear
   bonuses; combo scoring up to ×5.
+
+**Operation mode — a 6-objective mission across the whole map**
+Pick **OPERATION** on the menu (or `?mode=operation`) for a scripted mission
+chain that turns the map into a 15–25 minute campaign:
+1. **SECURE THE PERIMETER** — eliminate 10 hostiles.
+2. **DESTROY THE FUEL DEPOT** — blow up 3 fuel tanks in the SW corner
+   (chain reactions encouraged).
+3. **HOLD THE HELIPAD** — capture and defend the south helipad for 30 s.
+4. **SILENCE THE COMMS ARRAY** — destroy 2 radar dishes in the NE corner.
+5. **ELIMINATE THE JUGGERNAUT** — boss fight with escorts.
+6. **EXFILTRATE** — reach the extraction point at the south gate.
+
+An objective panel tracks progress, a gold marker on the minimap points to
+the current objective, objective props glow gold, and **progress persists
+across deaths** (redeploy and continue the mission). Completing the chain
+triggers a victory screen with mission stats. Waves mode remains the
+endless default.
+
+![Operation mode](docs/screenshot-operation.png)
+
+**Difficulty setting**: Recruit / Regular / Veteran (menu settings or
+`?difficulty=recruit|regular|veteran`) scales enemy damage (0.6× / 1× /
+1.35×) and spawn pressure (1.3× / 1× / 0.8× interval) — tune it to make a
+session as long or as intense as you want.
 
 ## Controls
 
@@ -234,7 +267,9 @@ npm run test:smoke    # builds, serves, and drives the game in headless Chromium
                       # kills, enemy AI engagement + pathfinding, grenades,
                       # smoke grenades (throw, cloud pop, LOS blocking),
                       # barrels, death/respawn, pause, waves, autopilot bot,
-                      # marksman type, care-package pickups; saves screenshots
+                      # marksman type, care-package pickups, operation mode
+                      # (full 6-objective chain through the victory screen);
+                      # saves screenshots
 ```
 
 The smoke test uses a `debug.step()` hook to advance the simulation
