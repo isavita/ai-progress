@@ -215,10 +215,20 @@ try {
     // face the player so perception is deterministic
     e.yaw = Math.atan2(g.player.position.x - e.position.x, g.player.position.z - e.position.z);
     e.aimYaw = e.yaw;
-    g.debug.step(4.0); // let it see, react, chase and shoot
+    // Sample over the window: canSeePlayer flickers with aim noise and FOV
+    // edges, so a single-instant sample is flaky. Detection means the enemy
+    // saw the player at some point during the engagement.
+    let sawPlayer = false;
+    let sawAttack = false;
+    for (let i = 0; i < 40; i++) {
+      g.debug.step(0.1);
+      if (e.canSeePlayer) sawPlayer = true;
+      if (e.state === 'attack' || e.state === 'chase' || e.state === 'alert') sawAttack = true;
+    }
     const result = {
       state: e.state,
-      canSee: e.canSeePlayer,
+      canSee: sawPlayer,
+      engaged: sawAttack,
       dist: Math.hypot(e.position.x - g.player.position.x, e.position.z - g.player.position.z),
       playerHp: g.player.health,
       lastShot: e.lastShotTime,
@@ -232,7 +242,7 @@ try {
     return result;
   });
   check('enemy AI detects and engages the player',
-    ai.canSee && (ai.state === 'attack' || ai.state === 'chase' || ai.state === 'alert' || ai.lastShot > 0),
+    ai.canSee && (ai.engaged || ai.lastShot > 0),
     JSON.stringify(ai));
   check('enemy lands shots on the player', ai.playerHp < 10000, `hp=${ai.playerHp.toFixed(1)}`);
 

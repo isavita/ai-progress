@@ -45,6 +45,51 @@ export class EnemyManager {
     this.spawnScale = 1;
     this.totalKills = 0;
     this.enabled = true;
+    // predefined cover positions; occupiedBy prevents shared occupation
+    this.coverPoints = (ctx.coverPoints ?? []).map((c) => ({ ...c, occupiedBy: null }));
+    // chance to relocate to cover when a burst ends
+    this.coverRelocateChance = 0.45;
+  }
+
+  /**
+   * Claim the nearest free cover position for an enemy. Releases any point
+   * the enemy already holds. Only positions whose observation point can see
+   * the player are eligible, so soldiers never take cover they cannot
+   * fight from. Returns the claimed point or null.
+   */
+  claimCover(enemy, maxDist = 10) {
+    this.releaseCover(enemy);
+    const player = this.ctx.player;
+    const eye = player.camera.position;
+    let best = null, bestD = maxDist;
+    for (const c of this.coverPoints) {
+      if (c.occupiedBy !== null) continue;
+      const d = Math.hypot(c.x - enemy.position.x, c.z - enemy.position.z);
+      if (d >= bestD) continue;
+      // the observation position must have line of sight to the player
+      const from = new THREE.Vector3(c.ox ?? c.x, 1.5, c.oz ?? c.z);
+      if (!this.ctx.physics.lineOfSight(from, eye)) continue;
+      bestD = d;
+      best = c;
+    }
+    if (best) {
+      best.occupiedBy = enemy.id;
+      enemy.coverPoint = best;
+    }
+    return best;
+  }
+
+  /** Release an enemy's cover claim (death, despawn, relocate). */
+  releaseCover(enemy) {
+    if (enemy.coverPoint) {
+      if (enemy.coverPoint.occupiedBy === enemy.id) enemy.coverPoint.occupiedBy = null;
+      enemy.coverPoint = null;
+    }
+  }
+
+  /** Free every cover claim (restart / clear). */
+  resetCover() {
+    for (const c of this.coverPoints) c.occupiedBy = null;
   }
 
   get aliveCount() {
@@ -96,6 +141,7 @@ export class EnemyManager {
     for (const e of this.enemies) e.dispose();
     this.enemies.length = 0;
     this.clearPickups();
+    this.resetCover();
   }
 
   clearPickups() {
@@ -164,7 +210,17 @@ export class EnemyManager {
     this.enemyCtx.time = this.time;
     if (!this.enabled) return;
 
-    for (const e of this.enemies) e.update(dt, this.time);
+    // stage 8: flag distant enemies so they can throttle animation updates
+    const p = this.enemyCtx.player ? this.enemyCtx.player.position : null;
+    for (const e of this.enemies) {
+      let far = false;
+      if (p && e.alive) {
+        const dx = e.position.x - p.x;
+        const dz = e.position.z - p.z;
+        far = dx * dx + dz * dz > 70 * 70;
+      }
+      e.update(dt, this.time, far);
+    }
 
     // local separation so soldiers don't stack into one another
     for (let i = 0; i < this.enemies.length; i++) {

@@ -7,6 +7,10 @@
 import * as THREE from 'three';
 import { rand, randInt, clamp } from '../core/utils.js';
 
+// reusable temps for the traveling-tracer update (no per-frame allocations)
+const _tracerHead = new THREE.Vector3();
+const _tracerTail = new THREE.Vector3();
+
 const PARTICLE_VERT = /* glsl */ `
 attribute float aSize;
 attribute float aAlpha;
@@ -136,6 +140,8 @@ export class Effects {
     this.glow = new ParticlePool(scene, textures.sprite('flare'), 120, THREE.AdditiveBlending);
 
     // --- tracers ---
+    // Each tracer is a short bright segment that travels from muzzle to
+    // impact; the tail trails behind and the whole segment fades out.
     this.tracers = [];
     const tracerGeo = new THREE.BoxGeometry(1, 1, 1);
     for (let i = 0; i < 28; i++) {
@@ -146,7 +152,10 @@ export class Effects {
       mesh.visible = false;
       mesh.frustumCulled = false;
       scene.add(mesh);
-      this.tracers.push({ mesh, life: 0, maxLife: 0.08 });
+      this.tracers.push({
+        mesh, life: 0, maxLife: 0.09,
+        from: new THREE.Vector3(), to: new THREE.Vector3(),
+      });
     }
     this._tracerCursor = 0;
 
@@ -180,6 +189,7 @@ export class Effects {
 
     // --- muzzle flash light + sprite (world space, for enemies) ---
     this.flashLight = new THREE.PointLight(0xffc070, 0, 12, 2);
+    this.flashLight.visible = false; // stage 8: enabled only while flashing
     scene.add(this.flashLight);
     this._flashLightLife = 0;
     this.flashSprites = [];
@@ -197,14 +207,16 @@ export class Effects {
 
     // --- explosions ---
     this.explosionLight = new THREE.PointLight(0xffa050, 0, 40, 2);
+    this.explosionLight.visible = false; // stage 8: enabled only while burning
     scene.add(this.explosionLight);
     this._explosionLightLife = 0;
     this.fireballs = [];
+    const fireballGeo = new THREE.SphereGeometry(1, 16, 12); // shared (stage 8)
     for (let i = 0; i < 3; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xffa040, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
       });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat);
+      const mesh = new THREE.Mesh(fireballGeo, mat);
       mesh.visible = false;
       scene.add(mesh);
       this.fireballs.push({ mesh, life: 0, maxLife: 0.32, radius: 1 });
@@ -237,8 +249,9 @@ export class Effects {
       map: textures.sprite('smoke'), color: 0x080808, transparent: true, opacity: 0.75,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3,
     });
+    const scorchGeo = new THREE.PlaneGeometry(1, 1); // shared (stage 8)
     for (let i = 0; i < 8; i++) {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), scorchMat);
+      const mesh = new THREE.Mesh(scorchGeo, scorchMat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.visible = false;
       scene.add(mesh);
@@ -256,7 +269,15 @@ export class Effects {
     for (const t of this.tracers) {
       if (t.life > 0) {
         t.life -= dt;
-        t.mesh.material.opacity = Math.max(0, t.life / t.maxLife) * 0.9;
+        const k = 1 - Math.max(0, t.life) / t.maxLife; // 0..1 travel progress
+        const headT = Math.min(1, k * 1.2);
+        const tailT = Math.max(0, k * 1.2 - 0.3); // tail trails 30% behind
+        _tracerHead.lerpVectors(t.from, t.to, headT);
+        _tracerTail.lerpVectors(t.from, t.to, tailT);
+        t.mesh.position.copy(_tracerTail).add(_tracerHead).multiplyScalar(0.5);
+        t.mesh.lookAt(_tracerHead);
+        t.mesh.scale.z = Math.max(0.05, _tracerHead.distanceTo(_tracerTail));
+        t.mesh.material.opacity = k < 0.75 ? 0.9 : Math.max(0, 0.9 * (1 - (k - 0.75) / 0.25));
         if (t.life <= 0) t.mesh.visible = false;
       }
     }
@@ -286,13 +307,21 @@ export class Effects {
     }
     if (this._flashLightLife > 0) {
       this._flashLightLife -= dt;
-      this.flashLight.intensity = Math.max(0, this._flashLightLife / 0.07) * 40;
-    } else this.flashLight.intensity = 0;
+      this.flashLight.intensity = Math.max(0, this._flashLightLife / 0.07) * 22;
+      this.flashLight.visible = true;
+    } else if (this.flashLight.visible) {
+      this.flashLight.intensity = 0;
+      this.flashLight.visible = false; // stage 8: idle lights cost no fragments
+    }
 
     if (this._explosionLightLife > 0) {
       this._explosionLightLife -= dt;
       this.explosionLight.intensity = Math.max(0, this._explosionLightLife / 0.4) * 500;
-    } else this.explosionLight.intensity = 0;
+      this.explosionLight.visible = true;
+    } else if (this.explosionLight.visible) {
+      this.explosionLight.intensity = 0;
+      this.explosionLight.visible = false;
+    }
 
     for (const f of this.fireballs) {
       if (f.life > 0) {
@@ -330,14 +359,14 @@ export class Effects {
     }
   }
 
-  tracer(from, to, color = 0xffdd99, width = 0.022) {
+  tracer(from, to, color = 0xffdd99, width = 0.012) {
     const t = this.tracers[this._tracerCursor];
     this._tracerCursor = (this._tracerCursor + 1) % this.tracers.length;
     const dist = from.distanceTo(to);
     if (dist < 0.1) return;
-    t.mesh.position.copy(from).add(to).multiplyScalar(0.5);
-    t.mesh.lookAt(to);
-    t.mesh.scale.set(width, width, dist);
+    t.from.copy(from);
+    t.to.copy(to);
+    t.mesh.scale.set(width, width, 0.05);
     t.mesh.material.color.set(color);
     t.mesh.material.opacity = 0.9;
     t.mesh.visible = true;
@@ -383,15 +412,17 @@ export class Effects {
     } else if (surface === 'sand') {
       this._puff(point, n, 0xb8a878, 5, 0.5);
     } else {
-      for (let i = 0; i < 5; i++) {
+      // concrete: dust-dominant impact — a light puff cloud, only a few sparks
+      for (let i = 0; i < 2; i++) {
         this.sparks.spawn({
           pos: point,
-          vel: new THREE.Vector3(n.x * rand(2, 5) + rand(-2.5, 2.5), n.y * rand(2, 5) + rand(0, 3), n.z * rand(2, 5) + rand(-2.5, 2.5)),
-          life: rand(0.12, 0.3), size0: rand(0.04, 0.08), size1: 0.01,
-          gravity: 14, drag: 1.2, color: 0xffb050, brightness: 1.8,
+          vel: new THREE.Vector3(n.x * rand(2, 4) + rand(-2, 2), n.y * rand(2, 4) + rand(0, 2.5), n.z * rand(2, 4) + rand(-2, 2)),
+          life: rand(0.1, 0.22), size0: rand(0.03, 0.06), size1: 0.01,
+          gravity: 14, drag: 1.2, color: 0xffb050, brightness: 1.5,
         });
       }
-      this._puff(point, n, 0x9a958c, 3, 0.4);
+      this._puff(point, n, 0xb8b0a4, 6, 0.55); // pale dust cloud
+      this._puff(point, n, 0x9a958c, 3, 0.35); // darker core
     }
     this.decal(point, n, surface === 'sand' ? 0.1 : 0.14);
   }
@@ -447,6 +478,18 @@ export class Effects {
       vel: dir.clone().multiplyScalar(rand(0.5, 1.5)).add(new THREE.Vector3(0, 0.4, 0)),
       life: rand(0.3, 0.6), size0: 0.08, size1: 0.3, drag: 3, color: 0x8a8a90, brightness: 0.7,
     });
+  }
+
+  /** Short smoke wisp that lingers after a burst of fire ends. */
+  muzzleSmoke(pos, dir) {
+    for (let i = 0; i < 3; i++) {
+      this.smoke.spawn({
+        pos: pos.clone().addScaledVector(dir, 0.15 + i * 0.06),
+        vel: dir.clone().multiplyScalar(rand(0.3, 0.8)).add(new THREE.Vector3(rand(-0.1, 0.1), rand(0.25, 0.5), rand(-0.1, 0.1))),
+        life: rand(0.35, 0.7), size0: 0.05, size1: rand(0.18, 0.3),
+        drag: 3, color: 0x9a9aa0, brightness: 0.6,
+      });
+    }
   }
 
   casing(pos, rightDir) {

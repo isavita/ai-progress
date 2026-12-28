@@ -50,6 +50,7 @@ export class HUD {
       bossBar: document.getElementById('boss-bar'),
       bossName: document.getElementById('boss-name'),
       bossBarFill: document.getElementById('boss-bar-fill'),
+      interactPrompt: document.getElementById('interact-prompt'),
     };
     this.mmCtx = this.el.minimap.getContext('2d');
 
@@ -87,9 +88,11 @@ export class HUD {
     this.indicators.length = 0;
     this.el.scorePopups.innerHTML = '';
     this.el.announce.classList.add('hidden');
+    document.body.classList.remove('announcing');
     this.el.comboLabel.classList.add('hidden');
     this.el.objectivePanel.classList.add('hidden');
     this.el.bossBar.classList.add('hidden');
+    if (this.el.interactPrompt) this.el.interactPrompt.classList.add('hidden');
   }
 
   // --- minimap ---------------------------------------------------------------
@@ -143,7 +146,7 @@ export class HUD {
     this.mmScale = scale;
   }
 
-  _drawMinimap(player, manager, time, operation = null) {
+  _drawMinimap(player, manager, time, objective = null) {
     const ctx = this.mmCtx;
     const size = 176;
     const scale = this.mmScale;
@@ -161,9 +164,9 @@ export class HUD {
     }
 
     // operation objective marker: pulsing gold diamond
-    if (operation && operation.marker) {
-      const mx = toMap(operation.marker.x);
-      const my = toMap(operation.marker.z);
+    if (objective && objective.marker) {
+      const mx = toMap(objective.marker.x);
+      const my = toMap(objective.marker.z);
       const pulse = 5 + Math.sin(time * 5) * 1.8;
       ctx.save();
       ctx.translate(mx, my);
@@ -282,6 +285,8 @@ export class HUD {
     this.el.announceMain.textContent = main;
     this.el.announceSub.textContent = sub;
     this.el.announce.classList.remove('hidden', 'fading');
+    // hide the objective panel while an announce shows (prevents overlap)
+    document.body.classList.add('announcing');
     this.announceT = duration;
   }
 
@@ -297,7 +302,7 @@ export class HUD {
   // --- per-frame update --------------------------------------------------------
 
   update(dt, s) {
-    const { player, weaponState, manager, score, combo, time, operation } = s;
+    const { player, weaponState, manager, score, combo, time, objective } = s;
 
     // health
     const hp = Math.max(0, Math.round(player.health));
@@ -393,15 +398,23 @@ export class HUD {
     if (this.announceT > 0) {
       this.announceT -= dt;
       if (this.announceT < 0.5) this.el.announce.classList.add('fading');
-      if (this.announceT <= 0) this.el.announce.classList.add('hidden');
+      if (this.announceT <= 0) {
+        this.el.announce.classList.add('hidden');
+        document.body.classList.remove('announcing');
+      }
     }
 
     // wave / score / combo
-    this.el.waveLabel.textContent = `WAVE ${manager.wave}`;
-    if (manager.waveActive) {
-      this.el.waveSub.textContent = `HOSTILES: ${manager.aliveCount}  //  KILLS ${manager.killsThisWave}/${manager.killsNeeded}`;
+    if (this.game.mode === 'extraction') {
+      this.el.waveLabel.textContent = 'EXTRACTION';
+      this.el.waveSub.textContent = `HOSTILES: ${manager.aliveCount}`;
     } else {
-      this.el.waveSub.textContent = `WAVE CLEARED — NEXT IN ${Math.max(0, Math.ceil(manager.intermissionT))}`;
+      this.el.waveLabel.textContent = `WAVE ${manager.wave}`;
+      if (manager.waveActive) {
+        this.el.waveSub.textContent = `HOSTILES: ${manager.aliveCount}  //  KILLS ${manager.killsThisWave}/${manager.killsNeeded}`;
+      } else {
+        this.el.waveSub.textContent = `WAVE CLEARED — NEXT IN ${Math.max(0, Math.ceil(manager.intermissionT))}`;
+      }
     }
     this.el.scoreLabel.textContent = Math.floor(score).toLocaleString('en-US');
     if (combo > 1) {
@@ -411,21 +424,28 @@ export class HUD {
       this.el.comboLabel.classList.add('hidden');
     }
 
-    // operation objective panel
-    if (operation) {
+    // objective panel (operation + extraction modes share it)
+    if (objective) {
       this.el.objectivePanel.classList.remove('hidden');
-      this.el.objectiveTitle.textContent = `OBJECTIVE ${operation.index + 1}/${operation.total}`;
-      this.el.objectiveDesc.textContent = operation.title;
-      if (operation.progress) {
-        const pct = clamp(operation.progress.value / operation.progress.need, 0, 1);
+      this.el.objectiveTitle.textContent = `OBJECTIVE ${objective.index + 1}/${objective.total}`;
+      this.el.objectiveDesc.textContent = objective.title;
+      if (objective.progress) {
+        const pct = clamp(objective.progress.value / objective.progress.need, 0, 1);
         this.el.objectiveBarFill.style.width = `${pct * 100}%`;
-        this.el.objectiveProgressLabel.textContent = operation.progress.label;
+        this.el.objectiveProgressLabel.textContent = objective.progress.label;
       } else {
         this.el.objectiveBarFill.style.width = '0%';
-        this.el.objectiveProgressLabel.textContent = operation.desc;
+        this.el.objectiveProgressLabel.textContent = objective.desc;
       }
     } else {
       this.el.objectivePanel.classList.add('hidden');
+    }
+
+    // interaction prompt (extraction radio)
+    if (this.el.interactPrompt) {
+      const prompt = objective && objective.prompt ? objective.prompt : null;
+      this.el.interactPrompt.classList.toggle('hidden', !prompt);
+      if (prompt) this.el.interactPrompt.textContent = prompt;
     }
 
     // boss health bar
@@ -439,7 +459,7 @@ export class HUD {
     }
 
     // minimap
-    this._drawMinimap(player, manager, time, operation);
+    this._drawMinimap(player, manager, time, objective);
 
     // fps (measured against the real clock, not the clamped game dt)
     const now = performance.now();

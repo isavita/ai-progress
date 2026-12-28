@@ -70,7 +70,8 @@ export const MOON_DIR = new THREE.Vector3(0.52, 0.42, 0.38).normalize();
 const _camDir = new THREE.Vector3();
 
 export function createEnvironment(scene, renderer, quality = 'high', textures = null) {
-  scene.fog = new THREE.Fog(0xb07f56, 50, 340);
+  // sunset haze color preserved; slightly tighter range adds atmospheric depth
+  scene.fog = new THREE.Fog(0xb07f56, 40, 300);
 
   // --- sky dome ---
   const cloudTex = textures ? textures.get('clouds', 1, 1) : null;

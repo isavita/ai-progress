@@ -97,6 +97,10 @@ export class Menus {
     document.getElementById('stat-acc').textContent = `${stats.accuracy}%`;
     document.getElementById('stat-hs').textContent = stats.headshots;
     document.getElementById('stat-time').textContent = formatTime(stats.timeSurvived);
+    // extraction mode ends the round on death — hide redeploy, keep restart
+    const extraction = this.game.mode === 'extraction';
+    document.getElementById('btn-redeploy').classList.toggle('hidden', extraction);
+    document.querySelector('.death-title').textContent = extraction ? 'EXTRACTION FAILED' : 'KILLED IN ACTION';
     const isHigh = stats.score > this.highScore;
     document.getElementById('new-highscore').classList.toggle('hidden', !isHigh);
     if (isHigh) {
@@ -113,6 +117,13 @@ export class Menus {
     document.getElementById('vstat-acc').textContent = `${stats.accuracy}%`;
     document.getElementById('vstat-hs').textContent = stats.headshots;
     document.getElementById('vstat-time').textContent = formatTime(stats.timeSurvived);
+    if (stats.title) document.querySelector('.victory-title').textContent = stats.title;
+    if (stats.sub) document.querySelector('.victory-sub').textContent = stats.sub;
+    // restart button repeats the mode that was just completed
+    const again = this.game.mode === 'extraction' ? 'extraction' : 'operation';
+    document.getElementById('btn-victory-restart').textContent =
+      again === 'extraction' ? 'NEW EXTRACTION' : 'NEW OPERATION';
+    this._victoryAgain = again;
     const isHigh = stats.score > this.highScore;
     document.getElementById('vnew-highscore').classList.toggle('hidden', !isHigh);
     if (isHigh) {
@@ -137,6 +148,7 @@ export class Menus {
 
     click('btn-deploy', () => this.game.startRun('waves'));
     click('btn-operation', () => this.game.startRun('operation'));
+    click('btn-extraction', () => this.game.startRun('extraction'));
     click('btn-controls', () => { this.returnTo = 'menu'; this.show('controls'); });
     click('btn-settings', () => { this.returnTo = 'menu'; this.show('settings'); });
     click('btn-resume', () => this.game.resume());
@@ -146,7 +158,7 @@ export class Menus {
     click('btn-redeploy', () => this.game.respawn());
     click('btn-death-restart', () => this.game.restartRun());
     click('btn-death-quit', () => this.game.quitToMenu());
-    click('btn-victory-restart', () => this.game.startRun('operation'));
+    click('btn-victory-restart', () => this.game.startRun(this._victoryAgain ?? 'operation'));
     click('btn-victory-quit', () => this.game.quitToMenu());
     click('btn-settings-back', () => {
       this.saveSettings();

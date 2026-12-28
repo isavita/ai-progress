@@ -46,6 +46,10 @@ npm run record -- --seconds=60 --fps=30 --width=1280 --height=720 \
 # software-rendering fallback (no GPU), smaller/faster:
 npm run record -- --software --seconds=15 --fps=24 --width=960 --height=540 \
     --quality=medium --out=docs/sample.mp4
+
+# record the scripted extraction demonstration (deterministic, fixed seed):
+npm run record -- --demo --seconds=65 --fps=30 --width=1280 --height=720 \
+    --quality=high --crf=20 --out=docs/demo-extraction.mp4
 ```
 
 The recorder drives the game in `?manual=1` mode via `debug.frame(dt)`,
@@ -217,6 +221,30 @@ endless default.
 
 ![Operation mode](docs/screenshot-operation.png)
 
+**Blacksite Extraction — a stealth-action mission with two routes**
+Pick **EXTRACTION** on the menu (or `?mode=extraction`) for a compact
+objective run across the compound:
+1. **REACH THE BARRACKS** — cross the yard to the red barracks (B marker).
+2. **ACTIVATE THE RADIO** — press E at the radio inside; this turns on the
+   landing-pad lights, sweeps the watchtower light and triggers an enemy
+   response (two guards flank — one through the yard, one around the
+   containers).
+3. **REACH THE LANDING PAD** — two routes: **A** past the trucks (short,
+   exposed) or **B** through the western containers (long, covered).
+4. **COMPLETE EXTRACTION** — stand in the ring for 6 accumulated seconds
+   (progress is kept when you leave and resume when you return).
+
+Enemies use protected cover positions with visible observation points, a
+reaction delay, and last-known-position search after visual contact ends.
+Death fails the round; redeploy restarts the mission.
+
+**Scripted demonstration (`?demo=1`)** — a deterministic 60-second director
+plays the full extraction mission on rails: opening firefight, weapon
+showcase with ADS, a complete reload, enemies moving between cover, the
+radio activation, both routes, a grenade, and the final extraction. Record
+it with `npm run record -- --demo --seconds=65 ...` (fixed seed, frame-
+stepped, identical output on every run).
+
 **Difficulty setting**: Recruit / Regular / Veteran (menu settings or
 `?difficulty=recruit|regular|veteran`) scales enemy damage (0.6× / 1× /
 1.35×) and spawn pressure (1.3× / 1× / 0.8× interval) — tune it to make a
@@ -233,6 +261,7 @@ session as long or as intense as you want.
 | R | Reload |
 | 1 / 2 / 3, Q, wheel | Weapons / last weapon / cycle |
 | G / T / V | Frag grenade / smoke grenade / melee |
+| E | Interact (radios, objectives) |
 | Esc | Pause |
 
 ## Project layout
@@ -251,11 +280,21 @@ src/
   fx/                 pooled particles, tracers, decals, explosions, color grade
   ui/                 HUD (incl. minimap), menus/settings
 scripts/
-  record.mjs          frame-stepped video recorder (bot + ffmpeg encode)
+  record.mjs          frame-stepped video recorder (bot or --demo director)
+  perf.mjs            fixed-seed performance benchmark (3 runs + warm-up)
   shot.mjs            one-off screenshot tool for visual checks
+  demo-shots.mjs      captures screenshots at key demo-timeline moments
+  route-clearance.mjs measures camera clearance along demo glide routes
 tests/
   nav.test.mjs        unit tests for the A* navigation grid (node)
   smoke.mjs           headless Chromium end-to-end test + screenshots
+  hud.test.mjs        HUD layout at 5 viewports, DPR, fullscreen, cine bars
+  visibility.test.mjs enemy contrast in sun and shadow (pixel reads)
+  weapon.test.mjs     sight alignment (<2 px) + hitscan impact accuracy
+  reload.test.mjs     recoil recovery at 30/60 FPS, reload interruption
+  environment.test.mjs decal/draw-call budgets, particle pool caps
+  extraction.test.mjs objective chain, both routes, timer, doorway gaps
+  memory.test.mjs     GPU resource stability across repeated restarts
 ```
 
 ## Tests
@@ -270,6 +309,16 @@ npm run test:smoke    # builds, serves, and drives the game in headless Chromium
                       # marksman type, care-package pickups, operation mode
                       # (full 6-objective chain through the victory screen);
                       # saves screenshots
+
+# stage test suites (each builds, serves and drives headless Chromium):
+node tests/hud.test.mjs          # HUD layout, margins, reticle, resize, DPR
+node tests/visibility.test.mjs   # enemy identification contrast
+node tests/weapon.test.mjs       # sight alignment + impact accuracy
+node tests/reload.test.mjs       # recoil/reload frame-rate independence
+node tests/environment.test.mjs  # decals, pools, collider budgets
+node tests/extraction.test.mjs   # extraction mode + doorway accessibility
+node tests/memory.test.mjs       # restart memory stability
+node scripts/perf.mjs --label=run --out=docs/perf-run.json   # benchmark
 ```
 
 The smoke test uses a `debug.step()` hook to advance the simulation

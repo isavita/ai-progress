@@ -21,7 +21,11 @@ async function boot() {
     game.qualityOverride = params.get('quality');
     game.quality = game.qualityOverride;
   }
-  if (params.get('mode') === 'operation') game.mode = 'operation';
+  const mode = params.get('mode');
+  if (mode === 'operation' || mode === 'extraction') game.mode = mode;
+  // ?demo=1 — scripted demonstration (stage 9): extraction mission on rails
+  const demo = params.get('demo') === '1';
+  if (demo) game.mode = 'extraction';
 
   await game.init(setLoading);
 
@@ -36,9 +40,14 @@ async function boot() {
   if (!manual) game.start();
 
   // ?autostart=1 / ?bot=1 — skip the menu and drop straight into a run
-  if (params.get('autostart') || params.get('bot')) {
+  if (params.get('autostart') || params.get('bot') || demo) {
     game.noLock = true;
     game.startRun();
+  }
+  // ?demo=1 — attach the scripted demonstration director
+  if (demo) {
+    const { DemoDirector } = await import('./demo.js');
+    game.demo = new DemoDirector(game);
   }
   // ?bot=1 — enable the autopilot (optionally ?skill=easy|normal|hard)
   if (params.get('bot')) {

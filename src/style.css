@@ -14,7 +14,13 @@
   --font-display: 'Arial Black', 'Impact', 'Segoe UI', sans-serif;
   --font-ui: 'Segoe UI', 'Roboto Condensed', 'Arial Narrow', sans-serif;
   --font-mono: 'Consolas', 'Menlo', 'Monaco', monospace;
+  /* HUD safe margins: 16-24 px at 720p, proportional to the viewport.
+     --cine-bar is the letterbox height in cinematic (recording) mode. */
+  --hud-margin: clamp(16px, 2.5vmin, 24px);
+  --cine-bar: 0px;
 }
+
+body.cine { --cine-bar: 9vh; }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -72,8 +78,8 @@ html, body {
 /* --- minimap --- */
 #minimap-wrap {
   position: absolute;
-  top: 18px;
-  left: 18px;
+  top: calc(var(--cine-bar) + var(--hud-margin));
+  left: var(--hud-margin);
   width: 176px;
   padding: 6px;
   background: var(--panel);
@@ -93,11 +99,12 @@ html, body {
 /* --- top center: wave / score --- */
 #top-center {
   position: absolute;
-  top: 14px;
+  top: calc(var(--cine-bar) + var(--hud-margin));
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  max-width: 40vw;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95), 0 0 3px rgba(0, 0, 0, 0.9);
 }
 #wave-label {
   font-family: var(--font-display);
@@ -157,9 +164,9 @@ body.cine #fps { display: none; }
 /* --- killfeed --- */
 #killfeed {
   position: absolute;
-  top: 18px;
-  right: 18px;
-  width: 320px;
+  top: calc(var(--cine-bar) + var(--hud-margin));
+  right: var(--hud-margin);
+  width: min(320px, 28vw);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -269,12 +276,33 @@ body.cine #fps { display: none; }
 }
 #reload-fill { height: 100%; width: 0%; background: var(--amber); }
 
+/* --- interaction prompt (extraction radio) --- */
+#interact-prompt {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 84px);
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 3px;
+  color: #0a0c10;
+  background: var(--amber);
+  padding: 6px 16px;
+  border: 1px solid #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+  animation: prompt-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes prompt-pulse {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
+}
+
 /* --- health --- */
 #health-wrap {
   position: absolute;
-  left: 22px;
-  bottom: 20px;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+  left: var(--hud-margin);
+  bottom: calc(var(--cine-bar) + var(--hud-margin));
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9), 0 0 3px rgba(0, 0, 0, 0.8);
 }
 #health-row { display: flex; align-items: center; gap: 10px; }
 #health-icon {
@@ -350,10 +378,10 @@ body.cine #fps { display: none; }
 /* --- ammo --- */
 #ammo-wrap {
   position: absolute;
-  right: 24px;
-  bottom: 20px;
+  right: var(--hud-margin);
+  bottom: calc(var(--cine-bar) + var(--hud-margin));
   text-align: right;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9), 0 0 3px rgba(0, 0, 0, 0.8);
 }
 #weapon-name {
   font-family: var(--font-ui);
@@ -373,14 +401,14 @@ body.cine #fps { display: none; }
 #ammo-reserve {
   font-family: var(--font-mono);
   font-size: 20px;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.75);
   margin-left: 8px;
 }
 #fire-mode {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 3px;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.7);
   margin-top: 2px;
 }
 #weapon-slots {
@@ -394,8 +422,8 @@ body.cine #fps { display: none; }
   font-size: 10px;
   letter-spacing: 1px;
   padding: 4px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.6);
   background: rgba(10, 12, 16, 0.6);
 }
 .wslot.active {
@@ -457,11 +485,12 @@ body.cine #fps { display: none; }
 
 #fps {
   position: absolute;
-  right: 20px;
-  bottom: 130px;
+  right: var(--hud-margin);
+  bottom: calc(var(--cine-bar) + var(--hud-margin) + 110px);
   font-family: var(--font-mono);
   font-size: 10px;
-  color: rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.5);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
 /* ============================ SCREENS / MENUS ============================ */
@@ -681,7 +710,7 @@ body.cine #fps { display: none; }
 /* --- operation mode: objective panel + boss bar --- */
 #objective-panel {
   position: absolute;
-  top: 132px;
+  top: calc(var(--cine-bar) + 132px);
   left: 50%;
   transform: translateX(-50%);
   min-width: 300px;
@@ -693,6 +722,11 @@ body.cine #fps { display: none; }
   border-top: 2px solid var(--amber);
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
   pointer-events: none;
+  transition: opacity 0.3s;
+}
+/* announcements replace the objective panel while they show (no overlap) */
+body.announcing #objective-panel {
+  opacity: 0;
 }
 #objective-title {
   font-family: var(--font-mono);
@@ -728,7 +762,7 @@ body.cine #fps { display: none; }
 }
 #boss-bar {
   position: absolute;
-  top: 236px;
+  top: calc(var(--cine-bar) + 236px);
   left: 50%;
   transform: translateX(-50%);
   width: 380px;
@@ -756,6 +790,8 @@ body.cine #fps { display: none; }
 }
 .btn-operation { border-color: rgba(125, 255, 154, 0.4); color: #7dff9a; }
 .btn-operation:hover { color: #0a140d; background: #7dff9a; }
+.btn-extraction { border-color: rgba(102, 204, 255, 0.45); color: #66ccff; }
+.btn-extraction:hover { color: #0a1420; background: #66ccff; }
 .victory-title { color: #7dff9a; }
 .victory-sub {
   font-family: var(--font-mono);

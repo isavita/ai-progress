@@ -7,12 +7,123 @@
 import * as THREE from 'three';
 
 const _v = new THREE.Vector3();
+const _rayCandidates = [];
+const _bodyCandidates = [];
+const _headCandidates = [];
+
+/**
+ * Uniform-grid broadphase over static AABB colliders (stage 8).
+ * Cuts raycast and character-movement candidate sets from all colliders
+ * (~800) to the few dozen near the query. Rebuilt when colliders change.
+ */
+class SpatialGrid {
+  constructor(minX, minZ, maxX, maxZ, cell = 4) {
+    this.minX = minX;
+    this.minZ = minZ;
+    this.cell = cell;
+    this.cols = Math.ceil((maxX - minX) / cell) + 1;
+    this.rows = Math.ceil((maxZ - minZ) / cell) + 1;
+    this.cells = new Array(this.cols * this.rows);
+    for (let i = 0; i < this.cells.length; i++) this.cells[i] = [];
+    this._stamp = 0;
+    this._seen = new Map(); // collider -> stamp
+  }
+
+  _index(x, z) {
+    const ix = Math.max(0, Math.min(this.cols - 1, Math.floor((x - this.minX) / this.cell)));
+    const iz = Math.max(0, Math.min(this.rows - 1, Math.floor((z - this.minZ) / this.cell)));
+    return iz * this.cols + ix;
+  }
+
+  insert(c) {
+    const x0 = this._index(c.min.x, c.min.z);
+    const x1 = this._index(c.max.x, c.max.z);
+    const ix0 = x0 % this.cols, iz0 = Math.floor(x0 / this.cols);
+    const ix1 = x1 % this.cols, iz1 = Math.floor(x1 / this.cols);
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        this.cells[iz * this.cols + ix].push(c);
+      }
+    }
+  }
+
+  remove(c) {
+    for (const cell of this.cells) {
+      const i = cell.indexOf(c);
+      if (i >= 0) cell.splice(i, 1);
+    }
+  }
+
+  /** Collect unique candidates overlapping an AABB into out (reused array). */
+  query(minX, minZ, maxX, maxZ, out) {
+    out.length = 0;
+    this._stamp++;
+    if (this._seen.size > 8192) this._seen = new Map(); // bound memory growth
+    const stamp = this._stamp;
+    const ix0 = this._index(minX, minZ) % this.cols;
+    const iz0 = Math.floor(this._index(minX, minZ) / this.cols);
+    const i1 = this._index(maxX, maxZ);
+    const ix1 = i1 % this.cols, iz1 = Math.floor(i1 / this.cols);
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        for (const c of this.cells[iz * this.cols + ix]) {
+          if (this._seen.get(c) === stamp) continue;
+          this._seen.set(c, stamp);
+          out.push(c);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Collect unique candidates along a ray (DDA over grid cells). */
+  rayQuery(ox, oz, dx, dz, maxDist, out) {
+    out.length = 0;
+    this._stamp++;
+    if (this._seen.size > 8192) this._seen = new Map(); // bound memory growth
+    const stamp = this._stamp;
+    const cell = this.cell;
+    let ix = Math.floor((ox - this.minX) / cell);
+    let iz = Math.floor((oz - this.minZ) / cell);
+    const stepX = dx > 0 ? 1 : -1;
+    const stepZ = dz > 0 ? 1 : -1;
+    const tDeltaX = Math.abs(dx) > 1e-9 ? cell / Math.abs(dx) : Infinity;
+    const tDeltaZ = Math.abs(dz) > 1e-9 ? cell / Math.abs(dz) : Infinity;
+    let tMaxX = Math.abs(dx) > 1e-9
+      ? ((dx > 0 ? (ix + 1) * cell + this.minX - ox : ox - (ix * cell + this.minX)) / Math.abs(dx))
+      : Infinity;
+    let tMaxZ = Math.abs(dz) > 1e-9
+      ? ((dz > 0 ? (iz + 1) * cell + this.minZ - oz : oz - (iz * cell + this.minZ)) / Math.abs(dz))
+      : Infinity;
+    let t = 0;
+    for (let guard = 0; guard < 256 && t <= maxDist; guard++) {
+      if (ix >= 0 && ix < this.cols && iz >= 0 && iz < this.rows) {
+        for (const c of this.cells[iz * this.cols + ix]) {
+          if (this._seen.get(c) === stamp) continue;
+          this._seen.set(c, stamp);
+          out.push(c);
+        }
+      }
+      if (tMaxX < tMaxZ) { ix += stepX; t = tMaxX; tMaxX += tDeltaX; }
+      else { iz += stepZ; t = tMaxZ; tMaxZ += tDeltaZ; }
+    }
+    return out;
+  }
+}
 
 export class PhysicsWorld {
   constructor() {
     /** @type {{min:THREE.Vector3,max:THREE.Vector3,tag:string,surface:string}[]} */
     this.colliders = [];
     this.groundY = 0;
+    this.grid = null;
+    this._candidates = [];
+  }
+
+  /** Build the broadphase grid over the given world bounds. */
+  buildBroadphase(minX = -70, minZ = -70, maxX = 70, maxZ = 70, cell = 4) {
+    this.grid = new SpatialGrid(minX, minZ, maxX, maxZ, cell);
+    for (const c of this.colliders) this.grid.insert(c);
   }
 
   addBox(minX, minY, minZ, maxX, maxY, maxZ, tag = 'world', surface = 'concrete') {
@@ -23,6 +134,7 @@ export class PhysicsWorld {
       surface,
     };
     this.colliders.push(c);
+    if (this.grid) this.grid.insert(c);
     return c;
   }
 
@@ -33,6 +145,7 @@ export class PhysicsWorld {
   removeCollider(c) {
     const i = this.colliders.indexOf(c);
     if (i >= 0) this.colliders.splice(i, 1);
+    if (this.grid) this.grid.remove(c);
   }
 
   /**
@@ -45,7 +158,20 @@ export class PhysicsWorld {
     const ox = origin.x, oy = origin.y, oz = origin.z;
     const dx = dir.x, dy = dir.y, dz = dir.z;
 
-    for (const c of this.colliders) {
+    // broadphase: gather only the colliders near the ray
+    let list = this.colliders;
+    if (this.grid) {
+      const cand = _rayCandidates;
+      if (Math.hypot(dx, dz) > 1e-6) {
+        this.grid.rayQuery(ox, oz, dx, dz, maxDist, cand);
+      } else {
+        // near-vertical ray: query a small box around the origin
+        this.grid.query(ox - 2, oz - 2, ox + 2, oz + 2, cand);
+      }
+      list = cand;
+    }
+
+    for (const c of list) {
       if (filter && !filter(c)) continue;
       let tmin = 0, tmax = bestDist;
       let axis = -1, sign = 1;
@@ -136,6 +262,14 @@ export class PhysicsWorld {
     let stepped = false;
     body.onGround = false;
 
+    // broadphase: one candidate collection covers the whole move
+    let list = this.colliders;
+    if (this.grid) {
+      const margin = r + Math.max(Math.abs(vel.x), Math.abs(vel.z)) * dt + 1.2;
+      this.grid.query(pos.x - margin, pos.z - margin, pos.x + margin, pos.z + margin, _bodyCandidates);
+      list = _bodyCandidates;
+    }
+
     // --- Y axis ---
     pos.y += vel.y * dt;
     if (pos.y < this.groundY) {
@@ -143,7 +277,7 @@ export class PhysicsWorld {
       if (vel.y < 0) vel.y = 0;
       body.onGround = true;
     }
-    for (const c of this.colliders) {
+    for (const c of list) {
       if (!this._overlaps(pos.x, pos.y, pos.z, r, h, c)) continue;
       if (vel.y <= 0 && c.max.y <= pos.y + Math.max(0.6, -vel.y * dt + 0.1) && c.max.y > pos.y - 0.6) {
         // landed on top
@@ -166,7 +300,7 @@ export class PhysicsWorld {
 
     // --- X axis ---
     pos.x += vel.x * dt;
-    for (const c of this.colliders) {
+    for (const c of list) {
       if (!this._overlaps(pos.x, pos.y, pos.z, r, h, c)) continue;
       const stepTop = c.max.y;
       if (stepTop - pos.y <= step && stepTop - pos.y > 0.02 && this._headroomClear(pos.x, stepTop + 0.001, pos.z, r, h, c)) {
@@ -183,7 +317,7 @@ export class PhysicsWorld {
 
     // --- Z axis ---
     pos.z += vel.z * dt;
-    for (const c of this.colliders) {
+    for (const c of list) {
       if (!this._overlaps(pos.x, pos.y, pos.z, r, h, c)) continue;
       const stepTop = c.max.y;
       if (stepTop - pos.y <= step && stepTop - pos.y > 0.02 && this._headroomClear(pos.x, stepTop + 0.001, pos.z, r, h, c)) {
@@ -202,7 +336,7 @@ export class PhysicsWorld {
     // but when vel.y was zeroed we still want onGround to persist).
     if (!body.onGround && vel.y <= 0.001) {
       const probeY = pos.y - 0.06;
-      for (const c of this.colliders) {
+      for (const c of list) {
         if (c.max.y <= pos.y + 0.02 && c.max.y >= probeY - 0.02 &&
           pos.x - r < c.max.x && pos.x + r > c.min.x &&
           pos.z - r < c.max.z && pos.z + r > c.min.z) {
@@ -218,7 +352,12 @@ export class PhysicsWorld {
   }
 
   _headroomClear(x, y, z, r, h, ignore) {
-    for (const c of this.colliders) {
+    let headList = this.colliders;
+    if (this.grid) {
+      this.grid.query(x - r - 0.5, z - r - 0.5, x + r + 0.5, z + r + 0.5, _headCandidates);
+      headList = _headCandidates;
+    }
+    for (const c of headList) {
       if (c === ignore) continue;
       if (this._overlaps(x, y, z, r, h, c)) return false;
     }
@@ -236,6 +375,13 @@ export class PhysicsWorld {
     pos.addScaledVector(vel, dt);
     let impact = 0;
 
+    let sphereList = this.colliders;
+    if (this.grid) {
+      const margin = r + Math.max(Math.abs(vel.x), Math.abs(vel.z)) * dt + 0.6;
+      this.grid.query(pos.x - margin, pos.z - margin, pos.x + margin, pos.z + margin, _bodyCandidates);
+      sphereList = _bodyCandidates;
+    }
+
     if (pos.y < this.groundY + r) {
       impact = Math.max(impact, -vel.y);
       pos.y = this.groundY + r;
@@ -245,7 +391,7 @@ export class PhysicsWorld {
       vel.z *= body.friction ?? 0.7;
     }
 
-    for (const c of this.colliders) {
+    for (const c of sphereList) {
       // closest point on box to sphere center
       const cx = Math.max(c.min.x, Math.min(pos.x, c.max.x));
       const cy = Math.max(c.min.y, Math.min(pos.y, c.max.y));

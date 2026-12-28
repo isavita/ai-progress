@@ -191,6 +191,23 @@ function buildGun(b, type, M) {
 
 // --- soldier template ----------------------------------------------------------
 
+/**
+ * Adds a subtle view-dependent rim term to a standard material via shader
+ * injection. Depth testing is untouched, so the rim never shows through
+ * solid objects. customProgramCacheKey keeps program caching correct.
+ */
+function applyRimLight(material, r, g, b, power = 3.0) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+       float rimFactor = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${power.toFixed(1)});
+       totalEmissiveRadiance += vec3(${r.toFixed(3)}, ${g.toFixed(3)}, ${b.toFixed(3)}) * rimFactor;`
+    );
+  };
+  material.customProgramCacheKey = () => `rim:${r},${g},${b},${power}`;
+}
+
 const templateCache = new Map();
 
 function buildSoldierTemplate(type, textures) {
@@ -210,12 +227,19 @@ function buildSoldierTemplate(type, textures) {
     visor: new THREE.MeshStandardMaterial({
       color: 0x0a0c10, roughness: 0.25, metalness: 0.6,
       emissive: type.visorGlow ?? 0x223344, emissiveIntensity: 0.7,
+      name: 'visor',
     }),
     accent: new THREE.MeshStandardMaterial({
       color: type.accent ?? 0x333333, roughness: 0.8,
       emissive: type.accent ?? 0x000000, emissiveIntensity: 0.3,
     }),
+    // light fabric panels (helmet + upper arms): high-visibility khaki that
+    // contrasts with the dark vest and shadowed ground. A subtle cool rim
+    // separates soldiers from dark backgrounds. Vests stay dark.
+    panel: new THREE.MeshStandardMaterial({ color: 0xb5ab8e, roughness: 0.92, metalness: 0.02 }),
   };
+  applyRimLight(M.panel, 0.09, 0.14, 0.26, 3.0);
+  M.panel.userData.flash = true;
   for (const k of ['uniform', 'vest', 'dark', 'skin']) M[k].userData.flash = true;
 
   const g = new THREE.Group();
@@ -298,14 +322,20 @@ function buildSoldierTemplate(type, textures) {
   if (rusher) {
     hb.box(0.21, 0.07, 0.22, M.vest, 0, 0.19, 0);                     // cap
     hb.box(0.20, 0.02, 0.10, M.vest, 0, 0.16, 0.15);                  // cap brim
+    hb.box(0.215, 0.03, 0.225, M.panel, 0, 0.222, 0);                 // light cap panel
   } else if (marksman) {
     hb.cyl(0.17, 0.19, 0.05, 10, M.uniform, 0, 0.17, 0);              // boonie brim
     hb.sphere(0.12, M.uniform, 0, 0.20, 0, 1, 0.65, 1);               // boonie dome
+    hb.cyl(0.155, 0.165, 0.035, 10, M.panel, 0, 0.215, 0);            // light boonie band
   } else {
     hb.sphere(0.135, M.vest, 0, 0.17, -0.01, 1.05, 0.8, 1.1);         // helmet dome
     hb.box(0.27, 0.035, 0.29, M.dark, 0, 0.135, 0);                   // helmet band
     hb.box(0.05, 0.05, 0.04, M.dark, 0, 0.21, 0.13);                  // NVG mount
     if (heavy) hb.box(0.29, 0.05, 0.31, M.dark, 0, 0.16, 0);          // heavy helmet rim
+    // light fabric identification panels on the helmet
+    hb.box(0.02, 0.075, 0.15, M.panel, -0.132, 0.175, -0.01);         // side panel L
+    hb.box(0.02, 0.075, 0.15, M.panel, 0.132, 0.175, -0.01);          // side panel R
+    hb.box(0.10, 0.05, 0.02, M.panel, 0, 0.175, -0.15);               // rear panel
   }
   hb.box(0.20, 0.055, 0.035, M.dark, 0, 0.095, 0.105);                // goggle frame
   hb.box(0.075, 0.04, 0.02, M.visor, -0.05, 0.095, 0.125);            // lens L
@@ -326,6 +356,10 @@ function buildSoldierTemplate(type, textures) {
     ab.box(0.11, 0.07, 0.12, M.dark, 0, -0.27, -0.01);                // elbow pad
     if (rusher && side < 0) ab.box(0.125, 0.05, 0.145, M.accent, 0, -0.08, 0); // armband
     if (heavy) ab.box(0.14, 0.14, 0.16, M.vest, 0, -0.10, 0);         // arm armor
+    // light fabric panel band on the upper arm (both sides)
+    if (heavy) ab.box(0.145, 0.045, 0.165, M.panel, 0, -0.19, 0);
+    else if (rusher && side < 0) ab.box(0.125, 0.045, 0.145, M.panel, 0, -0.15, 0);
+    else ab.box(0.125, 0.05, 0.145, M.panel, 0, -0.10, 0);
     ab.build(arm);
 
     const fore = new THREE.Group();
@@ -394,6 +428,11 @@ function instantiateSoldier(type, textures) {
       if (!matMap.has(o.material)) {
         const c = o.material.clone();
         c.userData.flash = !!o.material.userData.flash;
+        // Material.copy() does not carry shader injections — restore them
+        if (o.material.onBeforeCompile) {
+          c.onBeforeCompile = o.material.onBeforeCompile;
+          c.customProgramCacheKey = o.material.customProgramCacheKey;
+        }
         if (c.userData.flash) flashMats.push(c);
         matMap.set(o.material, c);
       }
@@ -411,10 +450,14 @@ function instantiateSoldier(type, textures) {
   const get = (n) => group.getObjectByName(n);
   const hitboxes = [];
   group.traverse((o) => { if (o.userData.part) hitboxes.push(o); });
+  // visor material clone (used for the alert windup pulse)
+  let visorMat = null;
+  for (const m of matMap.values()) if (m.name === 'visor') { visorMat = m; break; }
   return {
     group,
     flashMats,
     mats: [...matMap.values()],
+    visorMat,
     torso: get('torso'),
     legL: get('legL'), legR: get('legR'),
     shinL: get('shinL'), shinR: get('shinR'),
@@ -442,6 +485,8 @@ export class Enemy {
     this.alive = true;
     this.state = 'patrol';
     this.stateT = 0;
+    this._farTick = 0;   // stage 8: distant-animation throttle phase
+    this._animDebt = 0;  // accumulated dt while throttled
 
     this.position = position.clone();
     this.position.y = 0.05;
@@ -486,6 +531,8 @@ export class Enemy {
     this.spawnProtect = 0.6;
     this.lastShotTime = -99;
     this.lastWeaponId = 'rifle';
+    // cover behavior (stage 7): claimed cover point + movement state
+    this.coverPoint = null;
 
     // animation
     this.walkPhase = rand(0, Math.PI * 2);
@@ -541,6 +588,8 @@ export class Enemy {
     if (s === 'attack') {
       this.burstLeft = 0;
       this.cooldownTimer = rand(0.15, 0.4);
+      // cover is claimed between bursts (see _updateCombat), not on entry,
+      // so soldiers engage immediately when they first see the player
     }
     if (s === 'alert') {
       this.aimTime = 0;
@@ -548,7 +597,7 @@ export class Enemy {
     }
   }
 
-  update(dt, time) {
+  update(dt, time, far = false) {
     if (!this.alive) {
       this._updateDeath(dt);
       return;
@@ -569,7 +618,23 @@ export class Enemy {
     this._updateBrain(dt);
     this._updateMovement(dt);
     this._updateCombat(dt);
-    this._updateAnimation(dt);
+
+    // stage 8: enemies far from the player animate at half rate.
+    // Debt accumulation keeps the animation frame-rate independent.
+    this._farTick = (this._farTick + 1) & 1;
+    if (far && this._farTick === 0) {
+      this._animDebt += dt;
+    } else {
+      this._updateAnimation(dt + this._animDebt);
+      this._animDebt = 0;
+    }
+
+    // alert windup: the visor pulses as a visual indication before attacking
+    if (this.model.visorMat) {
+      this.model.visorMat.emissiveIntensity = this.state === 'alert'
+        ? 0.7 + Math.abs(Math.sin(this.stateT * 14)) * 1.6
+        : 0.7;
+    }
 
     this.group.position.copy(this.position);
     this.group.rotation.y = this.yaw;
@@ -709,7 +774,27 @@ export class Enemy {
       const dz = player.position.z - this.position.z;
       const dist = Math.hypot(dx, dz) || 1;
       const [rmin, rmax] = this.type.preferredRange;
-      if (dist > rmax) {
+      // drop cover when the player closes in or the position falls out of range
+      if (this.coverPoint) {
+        const cd = Math.hypot(this.coverPoint.x - player.position.x, this.coverPoint.z - player.position.z);
+        if (dist < rmin * 0.55 || cd > this.type.viewRange) {
+          if (this.ctx.manager && this.ctx.manager.releaseCover) this.ctx.manager.releaseCover(this);
+        }
+      }
+      if (this.coverPoint) {
+        // move between the protected position (between bursts) and the
+        // observation position (while firing) — visible cover-to-cover motion
+        const target = this.burstLeft > 0
+          ? { x: this.coverPoint.ox, z: this.coverPoint.oz }
+          : { x: this.coverPoint.x, z: this.coverPoint.z };
+        const td = Math.hypot(target.x - this.position.x, target.z - this.position.z);
+        if (td > 0.7) {
+          this._followPath(target, dt, speed * 0.9);
+          moving = true;
+        } else {
+          this.aimYaw = Math.atan2(dx, dz);
+        }
+      } else if (dist > rmax) {
         this._followPath({ x: player.position.x, z: player.position.z }, dt, speed);
         this.aimYaw = Math.atan2(dx, dz);
         moving = true;
@@ -834,6 +919,11 @@ export class Enemy {
         this._shoot();
         if (this.burstLeft === 0) {
           this.cooldownTimer = rand(this.type.cooldown[0], this.type.cooldown[1]);
+          // relocate between cover positions between bursts
+          const chance = this.ctx.manager ? (this.ctx.manager.coverRelocateChance ?? 0.45) : 0;
+          if (Math.random() < chance && this.ctx.manager && this.ctx.manager.claimCover) {
+            this.ctx.manager.claimCover(this, 10);
+          }
         }
       }
     } else if (this.cooldownTimer <= 0) {
@@ -886,10 +976,26 @@ export class Enemy {
       end = muzzleWorld.clone().addScaledVector(dir, 60);
     }
 
-    this.ctx.effects.tracer(muzzleWorld, end, this.type.tracer ?? 0xff8866, this.type.id === 'marksman' ? 0.024 : 0.016);
-    this.ctx.effects.muzzleWorld(muzzleWorld, dir, this.type.id === 'heavy' ? 1.2 : 0.9);
+    // thinner tracers; heavy weapons keep a slightly wider beam
+    const tracerW = this.type.id === 'marksman' ? 0.013 : this.type.id === 'heavy' || this.type.boss ? 0.012 : 0.009;
+    this.ctx.effects.tracer(muzzleWorld, end, this.type.tracer ?? 0xff8866, tracerW);
+    this.ctx.effects.muzzleWorld(muzzleWorld, dir, this.type.id === 'heavy' || this.type.boss ? 1.15 : 0.85);
+    // a few forward sparks sell the muzzle blast
+    for (let i = 0; i < 3; i++) {
+      this.ctx.effects.sparks.spawn({
+        pos: muzzleWorld,
+        vel: new THREE.Vector3(
+          dir.x * rand(2, 5) + rand(-0.6, 0.6),
+          dir.y * rand(2, 5) + rand(0, 0.8),
+          dir.z * rand(2, 5) + rand(-0.6, 0.6)
+        ),
+        life: rand(0.06, 0.14), size0: rand(0.03, 0.06), size1: 0.01,
+        gravity: 6, drag: 2, color: 0xffc860, brightness: 2.0,
+      });
+    }
     const sound = this.type.weapon === 'heavy' ? 'heavy' : this.type.weapon === 'marksman' ? 'rifle' : 'enemy';
-    this.ctx.audio.shot(sound, this.ctx.audio.spatial(this.position, this.ctx.player));
+    // spatial audio positioned at the weapon muzzle, not the body center
+    this.ctx.audio.shot(sound, this.ctx.audio.spatial(muzzleWorld, this.ctx.player));
   }
 
   // --- damage + death -----------------------------------------------------------
@@ -922,6 +1028,8 @@ export class Enemy {
     this.state = 'dead';
     this.deathT = 0;
     this.velocity.set(0, 0, 0);
+    // release the claimed cover position for other soldiers
+    if (this.ctx.manager && this.ctx.manager.releaseCover) this.ctx.manager.releaseCover(this);
     this.deathDir = headshot && dir ? (dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw)) > 0 ? 1 : -1 : -1;
     // clear hit flash so corpses don't glow
     this.flashT = 0;

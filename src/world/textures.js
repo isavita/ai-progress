@@ -418,28 +418,139 @@ const PAINTERS = {
     }
   },
 
-  flash(ctx, size) {
+  flash(ctx, size, rng) {
     const c = size / 2;
     ctx.translate(c, c);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, c);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, c * 0.85);
     g.addColorStop(0, 'rgba(255,255,240,1)');
-    g.addColorStop(0.2, 'rgba(255,225,150,0.95)');
-    g.addColorStop(0.5, 'rgba(255,160,60,0.4)');
+    g.addColorStop(0.25, 'rgba(255,225,150,0.9)');
+    g.addColorStop(0.55, 'rgba(255,160,60,0.35)');
     g.addColorStop(1, 'rgba(255,120,30,0)');
     ctx.fillStyle = g;
-    // star spikes
+    // irregular burst: uneven lobes, no symmetric star spikes
+    const r = rng || Math.random;
     ctx.beginPath();
-    const spikes = 7;
-    for (let i = 0; i < spikes * 2; i++) {
-      const a = (i / (spikes * 2)) * Math.PI * 2;
-      const r = i % 2 === 0 ? c * (0.75 + Math.random() * 0.25) : c * 0.28;
-      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    const lobes = 9;
+    for (let i = 0; i <= lobes; i++) {
+      const a = (i / lobes) * Math.PI * 2;
+      const rad = c * (0.30 + r() * 0.28) * (i % 2 === 0 ? 1 : 0.55);
+      const x = Math.cos(a) * rad;
+      const y = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
     ctx.closePath();
     ctx.fill();
+    // hot core, slightly off-center for an organic look
     ctx.beginPath();
-    ctx.arc(0, 0, c * 0.3, 0, 7);
+    ctx.arc(c * 0.06 * (r() - 0.5), c * 0.06 * (r() - 0.5), c * 0.22, 0, 7);
     ctx.fill();
+    // two short asymmetric tongues
+    for (let i = 0; i < 2; i++) {
+      const a = r() * Math.PI * 2;
+      const len = c * (0.35 + r() * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a + 0.25) * c * 0.12, Math.sin(a + 0.25) * c * 0.12);
+      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      ctx.lineTo(Math.cos(a - 0.25) * c * 0.12, Math.sin(a - 0.25) * c * 0.12);
+      ctx.closePath();
+      ctx.fill();
+    }
+  },
+
+  // -- stage 6 ground decals ---------------------------------------------------
+  /** Dark skid strip running vertically, soft edges, tread gaps. */
+  tireMark(ctx, size, rng) {
+    const g = ctx.createLinearGradient(0, 0, size, 0);
+    g.addColorStop(0, 'rgba(20,18,16,0)');
+    g.addColorStop(0.25, 'rgba(20,18,16,0.5)');
+    g.addColorStop(0.5, 'rgba(15,13,12,0.72)');
+    g.addColorStop(0.75, 'rgba(20,18,16,0.5)');
+    g.addColorStop(1, 'rgba(20,18,16,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let y = 0; y < size; y += size / 14) {
+      ctx.fillStyle = `rgba(0,0,0,${0.25 + rng() * 0.3})`;
+      ctx.fillRect(size * 0.2, y + rng() * 4, size * 0.6, size * 0.02);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /** Irregular dark oil stain blob with a soft edge. */
+  oilStain(ctx, size, rng) {
+    const c = size / 2;
+    for (let i = 0; i < 7; i++) {
+      const x = c + (rng() - 0.5) * size * 0.4;
+      const y = c + (rng() - 0.5) * size * 0.4;
+      const r = size * (0.12 + rng() * 0.2);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(12,10,9,0.5)');
+      g.addColorStop(0.7, 'rgba(18,14,12,0.28)');
+      g.addColorStop(1, 'rgba(20,16,14,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  },
+
+  /** Metal drainage grate: frame, bars, cross brace, rust hints. */
+  drainGrate(ctx, size, rng) {
+    ctx.fillStyle = '#1a1c1e';
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = '#3a3d40';
+    ctx.lineWidth = size * 0.06;
+    ctx.strokeRect(size * 0.03, size * 0.03, size * 0.94, size * 0.94);
+    ctx.fillStyle = '#4a4d50';
+    const bars = 7;
+    for (let i = 0; i < bars; i++) {
+      const x = size * 0.1 + (i * (size * 0.8)) / (bars - 1);
+      ctx.fillRect(x - size * 0.02, size * 0.08, size * 0.04, size * 0.84);
+    }
+    ctx.fillRect(size * 0.08, size * 0.47, size * 0.84, size * 0.05);
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = `rgba(120,70,40,${0.05 + rng() * 0.1})`;
+      ctx.fillRect(rng() * size, rng() * size, size * 0.05, size * 0.03);
+    }
+  },
+
+  /** Faded yellow road paint with chips (transparent background). */
+  roadWear(ctx, size, rng) {
+    ctx.fillStyle = 'rgba(214,178,74,0.55)';
+    ctx.fillRect(size * 0.35, 0, size * 0.3, size);
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = `rgba(0,0,0,${0.3 + rng() * 0.5})`;
+      const x = size * 0.35 + rng() * size * 0.3;
+      const y = rng() * size;
+      ctx.fillRect(x, y, size * (0.02 + rng() * 0.06), size * (0.01 + rng() * 0.04));
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /** Soft dirt accumulation blotches (transparent edges). */
+  dirtPatch(ctx, size, rng) {
+    const c = size / 2;
+    for (let i = 0; i < 9; i++) {
+      const x = c + (rng() - 0.5) * size * 0.5;
+      const y = c + (rng() - 0.5) * size * 0.5;
+      const r = size * (0.1 + rng() * 0.22);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(52,42,32,0.30)');
+      g.addColorStop(1, 'rgba(52,42,32,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  },
+
+  /** Radial contact shadow blob (transparent edge). */
+  blobShadow(ctx, size) {
+    const c = size / 2;
+    const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+    g.addColorStop(0, 'rgba(0,0,0,0.5)');
+    g.addColorStop(0.6, 'rgba(0,0,0,0.28)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
   },
 
   blood(ctx, size) {

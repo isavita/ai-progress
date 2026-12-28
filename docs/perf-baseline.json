@@ -1,0 +1,336 @@
+{
+  "label": "baseline",
+  "seed": 1337,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "quality": "high",
+  "renderer": "gpu",
+  "method": "manual frame stepping (debug.frame), renderer.info manual reset per frame",
+  "route": [
+    "truck-yard",
+    "watchtower",
+    "red-barracks",
+    "container-area",
+    "landing-pad",
+    "storage-tanks",
+    "perimeter-wall",
+    "hq-rooftop",
+    "central-yard"
+  ],
+  "enemyLoad": [
+    [
+      10,
+      10,
+      "grunt"
+    ],
+    [
+      -10,
+      5,
+      "grunt"
+    ],
+    [
+      20,
+      -5,
+      "rusher"
+    ],
+    [
+      -20,
+      20,
+      "grunt"
+    ],
+    [
+      5,
+      -15,
+      "marksman"
+    ],
+    [
+      -30,
+      10,
+      "heavy"
+    ]
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "frame": {
+        "meanMs": 16.45,
+        "medianMs": 19.5,
+        "p95Ms": 22.5,
+        "avgFps": 60.8
+      },
+      "avgCalls": 1330.2,
+      "avgTris": 185172,
+      "enemies": 6,
+      "particles": 13,
+      "memory": {
+        "geometries": 783,
+        "textures": 93,
+        "colliders": 797,
+        "programs": 47
+      },
+      "waypoints": [
+        {
+          "name": "truck-yard",
+          "meanMs": 3.95,
+          "medianMs": 4,
+          "p95Ms": 4.9,
+          "avgFps": 252.8,
+          "avgCalls": 1805
+        },
+        {
+          "name": "watchtower",
+          "meanMs": 5.8,
+          "medianMs": 2.3,
+          "p95Ms": 21.1,
+          "avgFps": 172.3,
+          "avgCalls": 1165.6
+        },
+        {
+          "name": "red-barracks",
+          "meanMs": 20.74,
+          "medianMs": 20.8,
+          "p95Ms": 21.4,
+          "avgFps": 48.2,
+          "avgCalls": 1110.6
+        },
+        {
+          "name": "container-area",
+          "meanMs": 20.39,
+          "medianMs": 20.3,
+          "p95Ms": 22.5,
+          "avgFps": 49.1,
+          "avgCalls": 1271.2
+        },
+        {
+          "name": "landing-pad",
+          "meanMs": 18.56,
+          "medianMs": 19.3,
+          "p95Ms": 35.5,
+          "avgFps": 53.9,
+          "avgCalls": 1108
+        },
+        {
+          "name": "storage-tanks",
+          "meanMs": 18.95,
+          "medianMs": 19,
+          "p95Ms": 21.1,
+          "avgFps": 52.8,
+          "avgCalls": 1143.3
+        },
+        {
+          "name": "perimeter-wall",
+          "meanMs": 17.67,
+          "medianMs": 18.3,
+          "p95Ms": 20.9,
+          "avgFps": 56.6,
+          "avgCalls": 1033.7
+        },
+        {
+          "name": "hq-rooftop",
+          "meanMs": 20.07,
+          "medianMs": 20,
+          "p95Ms": 22.1,
+          "avgFps": 49.8,
+          "avgCalls": 1520.3
+        },
+        {
+          "name": "central-yard",
+          "meanMs": 21.91,
+          "medianMs": 22.3,
+          "p95Ms": 40.4,
+          "avgFps": 45.6,
+          "avgCalls": 1814.7
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "frame": {
+        "meanMs": 16.74,
+        "medianMs": 19.4,
+        "p95Ms": 22.5,
+        "avgFps": 59.7
+      },
+      "avgCalls": 1330.5,
+      "avgTris": 185172,
+      "enemies": 6,
+      "particles": 7,
+      "memory": {
+        "geometries": 783,
+        "textures": 93,
+        "colliders": 797,
+        "programs": 47
+      },
+      "waypoints": [
+        {
+          "name": "truck-yard",
+          "meanMs": 4.28,
+          "medianMs": 4.2,
+          "p95Ms": 7,
+          "avgFps": 233.9,
+          "avgCalls": 1803.8
+        },
+        {
+          "name": "watchtower",
+          "meanMs": 7.35,
+          "medianMs": 2.3,
+          "p95Ms": 21.9,
+          "avgFps": 136,
+          "avgCalls": 1162
+        },
+        {
+          "name": "red-barracks",
+          "meanMs": 20.75,
+          "medianMs": 20.6,
+          "p95Ms": 22.2,
+          "avgFps": 48.2,
+          "avgCalls": 1111
+        },
+        {
+          "name": "container-area",
+          "meanMs": 20.32,
+          "medianMs": 20.4,
+          "p95Ms": 23.5,
+          "avgFps": 49.2,
+          "avgCalls": 1267.6
+        },
+        {
+          "name": "landing-pad",
+          "meanMs": 19.3,
+          "medianMs": 19.3,
+          "p95Ms": 20.4,
+          "avgFps": 51.8,
+          "avgCalls": 1110
+        },
+        {
+          "name": "storage-tanks",
+          "meanMs": 18.98,
+          "medianMs": 19.1,
+          "p95Ms": 21.2,
+          "avgFps": 52.7,
+          "avgCalls": 1143.3
+        },
+        {
+          "name": "perimeter-wall",
+          "meanMs": 17.7,
+          "medianMs": 18.5,
+          "p95Ms": 20.4,
+          "avgFps": 56.5,
+          "avgCalls": 1031.2
+        },
+        {
+          "name": "hq-rooftop",
+          "meanMs": 20.16,
+          "medianMs": 20.4,
+          "p95Ms": 23.3,
+          "avgFps": 49.6,
+          "avgCalls": 1524.3
+        },
+        {
+          "name": "central-yard",
+          "meanMs": 21.85,
+          "medianMs": 22,
+          "p95Ms": 39.4,
+          "avgFps": 45.8,
+          "avgCalls": 1821.2
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "frame": {
+        "meanMs": 16.72,
+        "medianMs": 19.4,
+        "p95Ms": 22.5,
+        "avgFps": 59.8
+      },
+      "avgCalls": 1332.2,
+      "avgTris": 185175,
+      "enemies": 6,
+      "particles": 7,
+      "memory": {
+        "geometries": 783,
+        "textures": 93,
+        "colliders": 797,
+        "programs": 47
+      },
+      "waypoints": [
+        {
+          "name": "truck-yard",
+          "meanMs": 4.75,
+          "medianMs": 4.4,
+          "p95Ms": 7.7,
+          "avgFps": 210.7,
+          "avgCalls": 1807
+        },
+        {
+          "name": "watchtower",
+          "meanMs": 6.75,
+          "medianMs": 2.4,
+          "p95Ms": 21.9,
+          "avgFps": 148.1,
+          "avgCalls": 1166.2
+        },
+        {
+          "name": "red-barracks",
+          "meanMs": 20.85,
+          "medianMs": 20.8,
+          "p95Ms": 21.9,
+          "avgFps": 48,
+          "avgCalls": 1110.8
+        },
+        {
+          "name": "container-area",
+          "meanMs": 20.31,
+          "medianMs": 20.4,
+          "p95Ms": 36.2,
+          "avgFps": 49.2,
+          "avgCalls": 1267.9
+        },
+        {
+          "name": "landing-pad",
+          "meanMs": 19.29,
+          "medianMs": 19.3,
+          "p95Ms": 34.9,
+          "avgFps": 51.8,
+          "avgCalls": 1109.1
+        },
+        {
+          "name": "storage-tanks",
+          "meanMs": 18.76,
+          "medianMs": 18.8,
+          "p95Ms": 20,
+          "avgFps": 53.3,
+          "avgCalls": 1143
+        },
+        {
+          "name": "perimeter-wall",
+          "meanMs": 17.73,
+          "medianMs": 18.3,
+          "p95Ms": 20.1,
+          "avgFps": 56.4,
+          "avgCalls": 1032
+        },
+        {
+          "name": "hq-rooftop",
+          "meanMs": 20.3,
+          "medianMs": 20.2,
+          "p95Ms": 23.1,
+          "avgFps": 49.2,
+          "avgCalls": 1524.1
+        },
+        {
+          "name": "central-yard",
+          "meanMs": 21.72,
+          "medianMs": 21.3,
+          "p95Ms": 39.6,
+          "avgFps": 46,
+          "avgCalls": 1829.9
+        }
+      ]
+    }
+  ],
+  "errors": []
+}

@@ -1459,6 +1459,79 @@ class MapBuilder {
     this.box(cx, y0 + 0.17, cz + 0.2, 0.3, 0.08, 0.02, 'hazard', { collider: false });
   }
 
+  /**
+   * Flat transparent ground decal (no collider, never blocks movement or
+   * shots). Decals are merged per texture at finalize — one draw call per
+   * decal texture for the whole map.
+   */
+  groundDecal(cx, cz, w, d, texName, { rotY = 0, opacity = 0.85, y = 0.02, rx = 1, ry = 1 } = {}) {
+    const geo = new THREE.PlaneGeometry(w, d);
+    geo.rotateX(-Math.PI / 2);
+    if (rotY) geo.rotateY(rotY);
+    geo.translate(cx, y, cz);
+    if (rx !== 1 || ry !== 1) {
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rx, uv.getY(i) * ry);
+    }
+    const key = `${texName}:${opacity}`;
+    if (!this.decalBuckets) this.decalBuckets = new Map();
+    if (!this.decalBuckets.has(key)) {
+      const mat = new THREE.MeshStandardMaterial({
+        map: this.tex.get(texName, 1, 1), transparent: true, opacity,
+        depthWrite: false, roughness: 1, metalness: 0,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+      this.decalBuckets.set(key, { mat, geos: [] });
+    }
+    this.decalBuckets.get(key).geos.push(geo);
+  }
+
+  /**
+   * External ventilation unit on a wall face.
+   * face: 'n' (-z), 's' (+z), 'e' (+x), 'w' (-x). Decorative — no collider.
+   */
+  wallVent(cx, cy, cz, face, w = 0.9, h = 0.6) {
+    const off = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[face];
+    const d = 0.18;
+    const along = face === 'e' || face === 'w';
+    this.box(cx + off[0] * d * 0.5, cy, cz + off[1] * d * 0.5,
+      along ? d : w, h, along ? w : d, 'metalDark', { collider: false });
+    // grille on the outward face
+    this.box(cx + off[0] * (d + 0.012), cy, cz + off[1] * (d + 0.012),
+      along ? 0.024 : w * 0.82, h * 0.78, along ? w * 0.82 : 0.024, 'ventGrille', { collider: false });
+    // drip stain below the unit
+    this.groundDecal(cx + off[0] * 0.4, cz + off[1] * 0.4, 0.5, 0.5, 'dirtPatch', { opacity: 0.5, y: 0.021 });
+  }
+
+  /**
+   * Horizontal industrial pipe run (axis-aligned) with support brackets.
+   * Decorative — hugs walls, no collider.
+   */
+  pipeRun(x0, z0, x1, z1, y, r = 0.06, matName = 'rustMetal') {
+    const dx = x1 - x0, dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) return;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (Math.abs(dx) > Math.abs(dz)) {
+      this.cylinder(cx, y, cz, r, len, matName, { rot: { z: Math.PI / 2 }, collider: false, segments: 8 });
+      for (let t = 0.15; t < 1; t += 0.3) {
+        this.box(x0 + dx * t, y - r - 0.03, z0 + dz * t, 0.05, 0.06, 0.12, 'metalDark', { collider: false });
+      }
+    } else {
+      this.cylinder(cx, y, cz, r, len, matName, { rot: { x: Math.PI / 2 }, collider: false, segments: 8 });
+      for (let t = 0.15; t < 1; t += 0.3) {
+        this.box(x0 + dx * t, y - r - 0.03, z0 + dz * t, 0.12, 0.06, 0.05, 'metalDark', { collider: false });
+      }
+    }
+  }
+
+  /** Vertical electrical conduit with junction boxes. Decorative. */
+  conduit(x, z, y0, y1, jut = 0.06) {
+    this.cylinder(x, (y0 + y1) / 2, z, 0.025, y1 - y0, 'metalDark', { collider: false, segments: 6 });
+    this.box(x, y0 + 0.4, z + jut, 0.14, 0.2, 0.08, 'metalDark', { collider: false }); // junction box
+    this.box(x, y1 - 0.3, z + jut, 0.1, 0.14, 0.06, 'metalDark', { collider: false });
+  }
+
   finalize() {
     for (const [mat, geos] of this.buckets) {
       if (geos.length === 0) continue;
@@ -1471,6 +1544,19 @@ class MapBuilder {
       this.group.add(mesh);
     }
     this.buckets.clear();
+    // merged ground decals: one draw call per decal texture
+    if (this.decalBuckets) {
+      for (const { mat, geos } of this.decalBuckets.values()) {
+        const merged = mergeGeometries(geos, false);
+        for (const g of geos) g.dispose();
+        if (!merged) continue;
+        const mesh = new THREE.Mesh(merged, mat);
+        mesh.receiveShadow = true;
+        mesh.renderOrder = 1;
+        this.group.add(mesh);
+      }
+      this.decalBuckets.clear();
+    }
   }
 }
 
@@ -1905,7 +1991,7 @@ export function buildMap(scene, physics, textures, quality = 'high') {
     const RX0 = -46, RX1 = -37, RZ0 = -8, RZ1 = 4, RH = 3.6, RT = 0.35;
     const rcx = (RX0 + RX1) / 2, rcz = (RZ0 + RZ1) / 2;
     b.wallZ(RZ0, RZ1, RX1, 0, RH, RT, 'brick', [
-      { at: -2, width: 1.4, bottom: 0, top: 2.4, door: true },
+      { at: -4, width: 1.4, bottom: 0, top: 2.4, door: true },
       { at: -6, width: 1.4, bottom: 1.1, top: 2.3, lit: true },
       { at: 1, width: 1.4, bottom: 1.1, top: 2.3 },
     ], { thresholdSide: 1, frames: true });
@@ -1955,7 +2041,7 @@ export function buildMap(scene, physics, textures, quality = 'high') {
       rl.position.set(-41.5, 2.8, -2);
       b.group.add(rl);
     }
-    b.wallSign(RX1 + 0.21, 2.9, -2, Math.PI / 2, 2.0, 0.55, 'BARRACKS B|NO ENTRY|#1d2126|#e8b41c');
+    b.wallSign(RX1 + 0.21, 2.9, -4, Math.PI / 2, 2.0, 0.55, 'BARRACKS B|NO ENTRY|#1d2126|#e8b41c');
     b.downpipe(RX1 + 0.2, RZ1 + 0.2, 0, RH);
     b.downpipe(RX0 - 0.2, RZ0 - 0.2, 0, RH);
     // chimney vent
@@ -2329,40 +2415,51 @@ export function buildMap(scene, physics, textures, quality = 'high') {
   b.block(46.6, -38.5, 0.15, 0.15, 0, 2.6, 'metalDark');
   b.wallSign(45, 2.2, -38.5, 0, 3.0, 0.6, 'COMMS ARRAY|RESTRICTED|#1d2126|#e8b41c');
 
-  // --- ground decals -------------------------------------------------------------------------
-  const decalMat = (color, opacity, map) => new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity, map, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -2,
-  });
-  const stainTex = textures.sprite('smoke');
+  // --- ground decals (merged per material — stage 8 draw-call reduction) ------
+  // dark stains go through the shared decal buckets (merged at finalize)
   for (let i = 0; i < 28; i++) {
     const x = rand(-60, 60), z = rand(-60, 60);
     const s = rand(1.5, 4.5);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), decalMat(0x0a0a0c, rand(0.25, 0.5), stainTex));
-    m.rotation.x = -Math.PI / 2;
-    m.rotation.z = rand(0, Math.PI);
-    m.position.set(x, 0.015, z);
-    b.group.add(m);
+    const op = [0.3, 0.4, 0.5][i % 3]; // quantized opacity keeps buckets few
+    b.groundDecal(x, z, s, s, 'oilStain', { opacity: op, y: 0.015, rotY: rand(0, Math.PI) });
   }
-  // faded road lines
-  const lineMat = decalMat(0xc9b45a, 0.4, null);
-  for (const [x, z, w, l] of [
-    [0, 12, 0.14, 10], [0, -20, 0.14, 8], [-20, 0, 10, 0.14], [16, 10, 0.14, 12], [24, -2, 0.14, 10],
-    [0, 36, 0.14, 12], [40, 20, 0.14, 14], [-40, 26, 0.14, 10], [0, -34, 0.14, 8], [-34, -30, 10, 0.14],
-  ]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), lineMat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 0.018, z);
-    b.group.add(m);
+  // faded road lines — one merged mesh
+  {
+    const lineMat = new THREE.MeshBasicMaterial({
+      color: 0xc9b45a, transparent: true, opacity: 0.4, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    });
+    const geos = [];
+    for (const [x, z, w, l] of [
+      [0, 12, 0.14, 10], [0, -20, 0.14, 8], [-20, 0, 10, 0.14], [16, 10, 0.14, 12], [24, -2, 0.14, 10],
+      [0, 36, 0.14, 12], [40, 20, 0.14, 14], [-40, 26, 0.14, 10], [0, -34, 0.14, 8], [-34, -30, 10, 0.14],
+    ]) {
+      const g = new THREE.PlaneGeometry(w, l);
+      g.rotateX(-Math.PI / 2);
+      g.translate(x, 0.018, z);
+      geos.push(g);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (merged) b.group.add(new THREE.Mesh(merged, lineMat));
   }
-  // manholes
-  const manholeMat = new THREE.MeshStandardMaterial({ color: 0x2e2f33, roughness: 0.6, metalness: 0.7 });
-  for (const [x, z] of [[-3, 10], [14, -8], [-18, -10], [24, 20], [38, 18], [-38, 26], [4, 42], [-8, -38]]) {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), manholeMat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 0.02, z);
-    m.receiveShadow = true;
-    b.group.add(m);
+  // manholes — one merged mesh
+  {
+    const manholeMat = new THREE.MeshStandardMaterial({ color: 0x2e2f33, roughness: 0.6, metalness: 0.7 });
+    const geos = [];
+    for (const [x, z] of [[-3, 10], [14, -8], [-18, -10], [24, 20], [38, 18], [-38, 26], [4, 42], [-8, -38]]) {
+      const g = new THREE.CircleGeometry(0.45, 16);
+      g.rotateX(-Math.PI / 2);
+      g.translate(x, 0.02, z);
+      geos.push(g);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (merged) {
+      const mesh = new THREE.Mesh(merged, manholeMat);
+      mesh.receiveShadow = true;
+      b.group.add(mesh);
+    }
   }
 
   // --- dust motes ------------------------------------------------------------------------------
@@ -2385,6 +2482,171 @@ export function buildMap(scene, physics, textures, quality = 'high') {
   const dust = new THREE.Points(dustGeo, dustMat);
   dust.frustumCulled = false;
   b.group.add(dust);
+
+  // --- stage 6: ground wear, building details, contact shadows ------------------
+
+  // tire marks + oil stains at the three cargo trucks
+  for (const [tx, tz, rot] of [[22, 15, 0.35], [-41, 15, -0.5], [30.2, -1, 1.2]]) {
+    b.groundDecal(tx - 3.2, tz + 2.4, 1.2, 7.5, 'tireMark', { rotY: rot, opacity: 0.8, ry: 3 });
+    b.groundDecal(tx + 3.0, tz + 2.8, 1.2, 6.5, 'tireMark', { rotY: rot + 0.12, opacity: 0.65, ry: 2.5 });
+    b.groundDecal(tx, tz, 3.4, 2.8, 'oilStain', { opacity: 0.9, y: 0.022 });
+    b.groundDecal(tx - 1.6, tz - 2.0, 1.7, 1.5, 'oilStain', { opacity: 0.65, y: 0.022, rotY: 1.1 });
+  }
+  // extra oil spots near parked vehicles and the boneyard
+  for (const [ox, oz, s] of [[44, 12, 2.2], [-20, 30, 1.8], [50, 55, 2.6], [14, 6, 1.6], [-52, 44, 2.0]]) {
+    b.groundDecal(ox, oz, s, s * 0.8, 'oilStain', { opacity: 0.7, y: 0.022, rotY: ox * 0.7 });
+  }
+
+  // drainage covers flush with the ground along the main roads
+  for (const [dx, dz] of [[6, 12], [-6, -16], [26, 6], [-28, 20], [10, -32], [-44, 6], [18, 40], [-18, 44]]) {
+    b.groundDecal(dx, dz, 1.05, 1.05, 'blobShadow', { opacity: 0.55, y: 0.017 });
+    b.groundDecal(dx, dz, 0.8, 0.8, 'drainGrate', { opacity: 1, y: 0.019, rotY: ((dx * 7 + dz) % 3) * 0.15 });
+  }
+
+  // worn center-line dashes along the south approach road (offset from the monument)
+  for (let z = 52; z > 4; z -= 7) {
+    b.groundDecal(3, z, 1.1, 3.2, 'roadWear', { opacity: 0.8, y: 0.018, rotY: ((z * 13) % 5) * 0.02 });
+  }
+  // worn edge line along the truck yard road (z = 20.5, running X)
+  for (let x = -14; x < 30; x += 6) {
+    b.groundDecal(x, 20.5, 1.1, 3.0, 'roadWear', { opacity: 0.6, y: 0.018, rotY: Math.PI / 2 });
+  }
+
+  // dirt accumulation at building foundations
+  for (let x = -4; x <= 12; x += 2.5) b.groundDecal(x, 1.3, 2.2, 1.4, 'dirtPatch', { opacity: 0.55, y: 0.021 });
+  for (let z = -7; z <= 3; z += 2.5) b.groundDecal(-36.2, z, 1.4, 2.2, 'dirtPatch', { opacity: 0.5, y: 0.021 });
+  for (let z = -8; z <= 6; z += 3) b.groundDecal(34.2, z, 1.6, 2.4, 'dirtPatch', { opacity: 0.5, y: 0.021 });
+  for (let x = 36; x <= 45; x += 3) b.groundDecal(x, 7.8, 2.4, 1.6, 'dirtPatch', { opacity: 0.45, y: 0.021 });
+
+  // contact shadows under vehicles, container rows, the helicopter, watchtowers
+  b.groundDecal(22, 15, 7.5, 4.0, 'blobShadow', { opacity: 0.5, y: 0.016 });
+  b.groundDecal(-41, 15, 7.5, 4.0, 'blobShadow', { opacity: 0.5, y: 0.016 });
+  b.groundDecal(30.2, -1, 7.0, 3.6, 'blobShadow', { opacity: 0.5, y: 0.016 });
+  b.groundDecal(17, -22, 8.0, 4.2, 'blobShadow', { opacity: 0.45, y: 0.016 });
+  b.groundDecal(24.5, -17, 4.2, 8.0, 'blobShadow', { opacity: 0.45, y: 0.016 });
+  b.groundDecal(-14, 56, 13.5, 13.5, 'blobShadow', { opacity: 0.35, y: 0.016 });
+  b.groundDecal(-25, -25, 5.5, 5.5, 'blobShadow', { opacity: 0.4, y: 0.016 });
+  b.groundDecal(25, 25, 5.5, 5.5, 'blobShadow', { opacity: 0.4, y: 0.016 });
+  b.groundDecal(-49, 47, 16, 12, 'blobShadow', { opacity: 0.3, y: 0.016 }); // fuel depot
+
+  // building details: vents, pipes, conduits, identification plates
+  // HQ (x -5..13, z -12.5..0.5; south face z=0.7, east face x=13.2)
+  b.wallVent(6, 2.3, 0.72, 's', 1.0, 0.65);
+  b.wallVent(-2.5, 5.0, 0.72, 's', 0.8, 0.5);
+  b.wallVent(13.22, 2.6, -6, 'e', 0.9, 0.6);
+  b.pipeRun(-4.5, 0.85, 12.5, 0.85, 3.1, 0.05);
+  b.pipeRun(13.35, -12, 13.35, 0, 2.2, 0.045);
+  b.conduit(10.5, 0.78, 0, 3.3);
+  b.conduit(-4.2, 0.78, 0, 3.3);
+  b.wallSign(11.4, 2.2, 0.72, 0, 0.9, 0.35, 'BLDG 01|HQ|#2a2c30|#c9b45a');
+  // barracks (x -46..-37, z -8..4; east face x=-36.8)
+  b.wallVent(-36.8, 2.4, 1.5, 'e', 0.8, 0.55);
+  b.pipeRun(-36.7, -7.5, -36.7, 3.5, 3.0, 0.045);
+  b.conduit(-36.75, -5.5, 0, 3.4);
+  b.wallSign(-36.79, 2.2, 3.2, Math.PI / 2, 0.8, 0.3, 'B-07|#2a2c30|#c9b45a');
+  // warehouse (x 35..46, z -9..7; west face x=34.8, south face z=7.2)
+  b.wallVent(34.78, 4.4, -6.5, 'w', 1.1, 0.7);
+  b.wallVent(34.78, 4.4, 5.5, 'w', 1.1, 0.7);
+  b.wallVent(40, 5.2, 7.22, 's', 1.2, 0.7);
+  b.pipeRun(34.7, -8.5, 34.7, 6.5, 5.6, 0.06);
+  b.pipeRun(35.5, 7.3, 45.5, 7.3, 5.9, 0.05);
+  b.conduit(34.75, 2.0, 0, 6.2);
+  b.wallSign(34.79, 3.0, 6.3, -Math.PI / 2, 0.9, 0.35, 'WH-7|BAY 03|#2a2c30|#c9b45a');
+  // motor pool ID plate
+  b.wallSign(-35.7, 3.6, 12.5, Math.PI / 2, 0.8, 0.3, 'MP-2|#2a2c30|#c9b45a');
+
+  // --- stage 7: Blacksite Extraction props -------------------------------------
+
+  // Route B cover: container cluster on the western detour (barracks -> helipad)
+  b.container(-50, 18, false, 'Green');
+  b.container(-45, 27, true, 'Blue');
+  b.container(-51, 36, false, 'Red');
+  b.crate(-47.5, 22.5, 1.0);
+  b.crate(-48.5, 30.5, 0.9);
+
+  // large identifier on the red barracks (south face) + rooftop beacon
+  b.wallSign(-41.5, 2.6, 4.19, 0, 2.4, 1.8, 'B|#8a2e22|#e8e0d0');
+  b.cylinder(-41.5, 5.4, -2, 0.05, 2.0, 'steel', { collider: false, segments: 6 });
+  const barracksBeaconMat = new THREE.MeshStandardMaterial({ color: 0x2a0a08, emissive: 0xff2200, emissiveIntensity: 1.5, roughness: 0.4 });
+  const barracksBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), barracksBeaconMat);
+  barracksBeacon.position.set(-41.5, 6.45, -2);
+  b.group.add(barracksBeacon);
+  b.animated.push((t) => { barracksBeaconMat.emissiveIntensity = 0.6 + Math.abs(Math.sin(t * 2.2)) * 1.8; });
+
+  // interactive radio inside the barracks (on the table at -41, 1.5)
+  const radioLightMat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2200, emissiveIntensity: 0.15, roughness: 0.4 });
+  {
+    const radioMat = new THREE.MeshStandardMaterial({ color: 0x2e3327, roughness: 0.6, metalness: 0.3 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.28), radioMat);
+    body.position.set(-41, 0.98, 1.5);
+    body.castShadow = true;
+    b.group.add(body);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 6), radioMat);
+    ant.position.set(-41.15, 1.35, 1.5);
+    b.group.add(ant);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.02), radioLightMat);
+    lamp.position.set(-40.9, 1.01, 1.65);
+    b.group.add(lamp);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 8), radioMat);
+    knob.rotation.x = Math.PI / 2;
+    knob.position.set(-41.1, 0.98, 1.65);
+    b.group.add(knob);
+  }
+
+  // landing pad perimeter lights (off until the radio is activated)
+  const padLightMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, emissive: 0x66ccff, emissiveIntensity: 0.04, roughness: 0.4 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const lx = -14 + Math.cos(a) * 6.1, lz = 56 + Math.sin(a) * 6.1;
+    b.box(lx, 0.15, lz, 0.22, 0.06, 0.22, 'metalDark', { collider: false });
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.14), padLightMat);
+    lamp.position.set(lx, 0.2, lz);
+    b.group.add(lamp);
+  }
+  const padPointLights = [];
+  if (quality === 'high') {
+    for (const s of [-1, 1]) {
+      const pl = new THREE.PointLight(0x66ccff, 0, 16, 2);
+      pl.position.set(-14 + s * 5.5, 0.6, 56);
+      pl.visible = false; // stage 8: enabled only after radio activation
+      b.group.add(pl);
+      padPointLights.push(pl);
+    }
+  }
+
+  // extraction ring at the helipad (hidden until the radio is activated)
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x66ff99, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const ringMesh = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.0, 48), ringMat);
+  ringMesh.rotation.x = -Math.PI / 2;
+  ringMesh.position.set(-14, 0.17, 56);
+  ringMesh.visible = false;
+  b.group.add(ringMesh);
+
+  // watchtower sweep light (NW tower) — sweeps the yard once on radio activation
+  const sweepLight = new THREE.SpotLight(0xfff0c0, 0, 70, 0.16, 0.45, 1.2);
+  sweepLight.position.set(-25, 7.4, -25);
+  sweepLight.visible = false; // stage 8: enabled only during the sweep
+  const sweepTarget = new THREE.Object3D();
+  sweepTarget.position.set(-25, 0, -12);
+  b.group.add(sweepLight);
+  b.group.add(sweepTarget);
+  sweepLight.target = sweepTarget;
+
+  // predefined cover positions for enemy AI (protected pos + observation pos)
+  const coverPoints = [
+    { x: -4, z: 19.4, ox: -2.2, oz: 19.0 },   // jersey barrier row (cover from north)
+    { x: 0, z: 19.4, ox: 1.8, oz: 19.0 },
+    { x: 4, z: 19.4, ox: 5.8, oz: 19.0 },
+    { x: 17, z: -19.6, ox: 20.8, oz: -19.6 }, // container yard (cover from south)
+    { x: 24.5, z: -11.8, ox: 24.5, oz: -10.2 },
+    { x: 22, z: 17.6, ox: 25.0, oz: 17.2 },   // truck SE (cover from north)
+    { x: 8, z: 2.2, ox: 9.5, oz: 3.0 },       // crates near HQ south
+    { x: -43.5, z: 15, ox: -42.0, oz: 17.5 }, // motor pool truck
+    { x: 33.5, z: -4, ox: 32.0, oz: -2.0 },   // warehouse loading dock
+    { x: -47.5, z: 18, ox: -46.0, oz: 20.5 }, // route B containers
+    { x: -42.5, z: 27, ox: -41.0, oz: 29.0 },
+    { x: -48.5, z: 36, ox: -47.0, oz: 38.5 },
+  ];
 
   b.finalize();
 
@@ -2423,6 +2685,21 @@ export function buildMap(scene, physics, textures, quality = 'high') {
       commsArray: { x: 48, z: -50 },
       helipad: { x: -14, z: 56 },
       extract: { x: 0, z: 60 },
+      barracks: { x: -41.5, z: -2 },
+      radio: { x: -41, z: 1.5 },
+    },
+    // predefined enemy cover positions (stage 7)
+    coverPoints,
+    // extraction mode props (toggled by src/extraction.js)
+    extractionProps: {
+      radioLightMat,
+      padLightMat,
+      padPointLights,
+      ringMesh,
+      ringMat,
+      sweepLight,
+      sweepTarget,
+      radioPos: { x: -41, y: 0.98, z: 1.5 },
     },
     removeBarrel: (barrel) => b.removeBarrel(barrel),
     rebuildNav: () => navGrid.build(physics.colliders, { agentRadius: 0.45, agentHeight: 1.8, stepHeight: 0.5 }),

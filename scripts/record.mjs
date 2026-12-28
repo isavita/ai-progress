@@ -12,6 +12,9 @@
 //       --quality=high --out=out/deadzone-demo.mp4
 //   node scripts/record.mjs --software --seconds=10 --fps=24 --width=640 \
 //       --height=360 --quality=medium --out=docs/sample.webm
+//   node scripts/record.mjs --demo --seconds=60 --fps=30 --width=1280 \
+//       --height=720 --quality=high --out=docs/demo-extraction.mp4
+//       (records the scripted stage-9 demonstration with a fixed seed)
 //
 // Options:
 //   --seconds=N     video length in seconds of game time (default 60)
@@ -50,6 +53,8 @@ const SKILL = args.skill ?? 'normal';
 const PORT = parseInt(args.port ?? '4180', 10);
 const SOFTWARE = !!args.software;
 const KEEP_FRAMES = !!args['keep-frames'];
+const DEMO = !!args.demo; // scripted demonstration (?demo=1) instead of the bot
+const SEED = parseInt(args.seed ?? '1337', 10);
 const CRF = args.crf ?? '20';
 const TOTAL_FRAMES = Math.round(SECONDS * FPS);
 
@@ -119,7 +124,22 @@ const t0 = Date.now();
 try {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
   page.on('pageerror', (e) => console.error('PAGEERROR:', e.message));
-  const url = `${BASE}/?autostart=1&bot=1&cine=1&manual=1&quality=${QUALITY}&skill=${SKILL}`;
+  // fixed seed in demo mode: identical random streams on every recording
+  if (DEMO) {
+    await page.addInitScript((seed) => {
+      const mulberry32 = (a) => () => {
+        a |= 0; a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      let rng = mulberry32(seed);
+      Math.random = () => rng();
+    }, SEED);
+  }
+  const url = DEMO
+    ? `${BASE}/?demo=1&cine=1&manual=1&quality=${QUALITY}`
+    : `${BASE}/?autostart=1&bot=1&cine=1&manual=1&quality=${QUALITY}&skill=${SKILL}`;
   console.log(`Opening ${url}`);
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(
@@ -128,10 +148,13 @@ try {
   );
 
   // warm up: let the wave director spawn targets so the bot has action immediately
-  await page.evaluate(() => {
-    const g = window.__DEADZONE__;
-    for (let i = 0; i < 40 && g.manager.aliveCount < 2; i++) g.debug.step(0.5);
-  });
+  // (skipped in demo mode: the director scripts its own spawns on the timeline)
+  if (!DEMO) {
+    await page.evaluate(() => {
+      const g = window.__DEADZONE__;
+      for (let i = 0; i < 40 && g.manager.aliveCount < 2; i++) g.debug.step(0.5);
+    });
+  }
 
   console.log(`Capturing ${TOTAL_FRAMES} frames (${SECONDS}s @ ${FPS}fps, ${WIDTH}x${HEIGHT}, ${QUALITY})...`);
   const captureStart = Date.now();
@@ -152,6 +175,21 @@ try {
   }
 
   // --- encode ----------------------------------------------------------------------
+  // dump the demonstration event log for validation (demo mode only)
+  if (DEMO) {
+    const log = await page.evaluate(() => {
+      const g = window.__DEADZONE__;
+      return {
+        events: g.demo ? g.demo.log : [],
+        extractionState: g.extraction ? g.extraction.state : null,
+        score: g.score,
+        kills: g.kills,
+      };
+    });
+    console.log('Demo event log:');
+    for (const e of log.events) console.log(`  t=${e.t}s  ${e.event}`);
+    console.log(`  final extraction state: ${log.extractionState}, score ${log.score}, kills ${log.kills}`);
+  }
   console.log('Encoding...');
   const pattern = path.join(FRAMES_DIR, 'f_%05d.jpg');
   const encodeArgs = EXT === '.mp4'

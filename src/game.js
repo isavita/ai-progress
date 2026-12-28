@@ -29,6 +29,7 @@ import { HUD } from './ui/hud.js';
 import { Menus } from './ui/menus.js';
 import { Bot } from './bot/bot.js';
 import { Operation } from './operation.js';
+import { Extraction } from './extraction.js';
 
 const WEAPON_LABELS = {
   rifle: 'VK-7', smg: 'PDW-9', shotgun: 'M12', melee: 'MELEE',
@@ -65,9 +66,11 @@ export class Game {
     this.noLock = false; // set by ?autostart for headless testing
     this.qualityOverride = null; // set by ?quality= for tests/demos
     this.bot = null;
+    this.demo = null; // set by ?demo=1 (scripted demonstration, stage 9)
     this._sunTimer = 0;
-    this.mode = 'waves'; // 'waves' | 'operation'
+    this.mode = 'waves'; // 'waves' | 'operation' | 'extraction'
     this.operation = new Operation(this);
+    this.extraction = new Extraction(this);
     this.victoryTimer = 0;
   }
 
@@ -109,6 +112,8 @@ export class Game {
 
     await step('CONSTRUCTING BLACKSITE', 45);
     this.map = buildMap(this.scene, this.physics, this.textures, this.quality);
+    // stage 8: broadphase grid over the static colliders
+    this.physics.buildBroadphase(-70, -70, 70, 70, 4);
 
     await step('CALIBRATING WEAPONS', 62);
     this.audio = new AudioEngine();
@@ -158,6 +163,7 @@ export class Game {
       textures: this.textures,
       smokeClouds: this.smokeClouds,
       spawnPoints: this.map.spawnPoints,
+      coverPoints: this.map.coverPoints,
       onEnemyKilled: (enemy, info) => this.onEnemyKilled(enemy, info),
       onBarrelDamaged: (b, amt, point) => this.damageBarrel(b, amt, point),
       onWaveStart: (n) => this.onWaveStart(n),
@@ -177,6 +183,7 @@ export class Game {
     }
 
     window.addEventListener('resize', () => this.onResize());
+    document.addEventListener('fullscreenchange', () => this.onResize());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'playing') this.pause();
     });
@@ -203,7 +210,7 @@ export class Game {
     this.viewPass.clear = false;
     this.viewPass.clearDepth = true;
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.6, 0.8
+      new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.5, 0.85
     );
     this.outputPass = new OutputPass();
     this.gradePass = createGradePass();
@@ -276,7 +283,7 @@ export class Game {
   // --- state transitions ------------------------------------------------------
 
   startRun(mode = this.mode) {
-    this.mode = mode === 'operation' ? 'operation' : 'waves';
+    this.mode = ['operation', 'extraction'].includes(mode) ? mode : 'waves';
     this.audio.ensure();
     this.score = 0;
     this.combo = 1;
@@ -293,6 +300,11 @@ export class Game {
     this.weapons.weaponRoot.visible = true;
     this.manager.enabled = true;
     this.manager.reset();
+    // extraction mode uses placed guards + a one-time response, not waves
+    if (this.mode === 'extraction') {
+      this.manager.waveActive = false;
+      this.manager.wave = 0;
+    }
     this.hud.reset();
     this.hud.show();
     this.menus.hideAll();
@@ -300,6 +312,8 @@ export class Game {
     this.input.enabled = true;
     if (this.mode === 'operation') this.operation.start();
     else this.operation.stop();
+    if (this.mode === 'extraction') this.extraction.start();
+    else this.extraction.stop();
     if (!this.noLock) this.input.requestLock();
   }
 
@@ -308,6 +322,11 @@ export class Game {
   }
 
   respawn() {
+    // extraction mode ends the round on death — redeploy restarts the mission
+    if (this.mode === 'extraction') {
+      this.startRun('extraction');
+      return;
+    }
     this.deaths++;
     this.player.reset(this.map.playerSpawn);
     this.weapons.resupply();
@@ -364,6 +383,7 @@ export class Game {
     this.weapons.weaponRoot.visible = false;
     this.clearSmoke();
     this.operation.stop();
+    this.extraction.stop();
     this.victoryTimer = 0;
     this.menuT = 0;
     this.menus.show('menu');
@@ -382,6 +402,7 @@ export class Game {
     this.comboTimer = 0;
     this.deathTimer = 1.7;
     this.manager.enabled = false;
+    if (this.mode === 'extraction') this.extraction.onPlayerDeath();
     // identify the attacker for the killfeed
     let label = 'HOSTILE';
     if (this.lastDamageSource) {
@@ -588,6 +609,7 @@ export class Game {
       const pos = barrel.pos.clone();
       this.map.removeBarrel(barrel);
       this.map.rebuildNav();
+      this.physics.buildBroadphase(); // collider removed — refresh the grid
       this.explode(pos, {
         radius: barrel.blastRadius ?? 6,
         damage: barrel.blastDamage ?? 125,
@@ -601,6 +623,15 @@ export class Game {
   /** Operation mode: all objectives done — roll the victory screen. */
   finishOperation() {
     this.victoryTimer = 4.5;
+    this._victoryTitle = 'OPERATION COMPLETE';
+    this._victorySub = 'EXFILTRATION SUCCESSFUL — BLACKSITE SECURED';
+  }
+
+  /** Extraction mode: ring held for six seconds — roll the victory screen. */
+  finishExtraction() {
+    this.victoryTimer = 4.5;
+    this._victoryTitle = 'EXTRACTION COMPLETE';
+    this._victorySub = 'BLACKSITE EXFILTRATED — MISSION ACCOMPLISHED';
   }
 
   _showVictory() {
@@ -618,6 +649,8 @@ export class Game {
       accuracy: acc,
       headshots: this.headshots,
       timeSurvived: this.runTime,
+      title: this._victoryTitle,
+      sub: this._victorySub,
     });
   }
 
@@ -678,9 +711,18 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // device pixel ratio can change when the window moves between displays
+    const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.25 : 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, cap);
+    if (this.renderer.getPixelRatio() !== dpr) this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
     if (this.composer) this.composer.setSize(w, h);
     if (this.gradePass) this.gradePass.uniforms.uResolution.value.set(w, h);
+    // keep the viewmodel camera projection in sync even while paused
+    if (this.weapons) {
+      this.weapons.viewCamera.aspect = this.camera.aspect;
+      this.weapons.viewCamera.updateProjectionMatrix();
+    }
   }
 
   // --- loop ------------------------------------------------------------------------
@@ -689,6 +731,10 @@ export class Game {
     // autopilot bot (demo reels / attract mode) drives the same input layer
     if (this.bot && this.bot.enabled && (this.state === 'playing' || this.state === 'dead')) {
       this.bot.update(dt);
+    }
+    // scripted demonstration director (stage 9, ?demo=1)
+    if (this.demo && this.demo.active && this.state === 'playing') {
+      this.demo.update(dt);
     }
     // sun occlusion for the lens flare (throttled raycast)
     this._sunTimer -= dt;
@@ -742,6 +788,7 @@ export class Game {
     this.effects.update(dt);
     this.updateSmoke(dt);
     if (this.mode === 'operation') this.operation.update(dt);
+    if (this.mode === 'extraction') this.extraction.update(dt);
     if (this.victoryTimer > 0) {
       this.victoryTimer -= dt;
       if (this.victoryTimer <= 0) this._showVictory();
@@ -788,6 +835,8 @@ export class Game {
       if (this.deathTimer <= 0) this.finishDeath();
     }
 
+    const objective = this.mode === 'operation' ? this.operation.getHudState()
+      : this.mode === 'extraction' ? this.extraction.getHudState() : null;
     this.hud.update(dt, {
       player: this.player,
       weaponState: this.weapons.getHudState(),
@@ -795,7 +844,7 @@ export class Game {
       score: this.score,
       combo: this.combo,
       time: this.time,
-      operation: this.mode === 'operation' ? this.operation.getHudState() : null,
+      objective,
     });
   }
 
@@ -881,6 +930,25 @@ export class Game {
         const dy = (e.position.y + 1.25) - this.camera.position.y;
         this.player.pitch = Math.atan2(dy, Math.hypot(dx, dz));
         return true;
+      },
+      /**
+       * Front-sight alignment error in CSS pixels (stage 4 diagnostic).
+       * Projects the weapon's front-sight anchor through the camera that
+       * renders the weapon (viewCamera) and measures the offset from the
+       * viewport center. Recoil and spread are zero at rest.
+       */
+      sightError: () => {
+        const w = this.weapons;
+        const anchor = w.model.sightAnchor;
+        if (!anchor) return -1;
+        const cam = w.viewCamera;
+        const W = this.renderer.domElement.clientWidth;
+        const H = this.renderer.domElement.clientHeight;
+        w.weaponRoot.updateMatrixWorld(true);
+        cam.updateMatrixWorld(true);
+        const v = new THREE.Vector3();
+        anchor.getWorldPosition(v).project(cam);
+        return Math.hypot((v.x * W) / 2, (v.y * H) / 2);
       },
       info: () => ({
         state: this.state,
