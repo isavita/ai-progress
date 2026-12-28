@@ -20,7 +20,7 @@ export const WEAPON_DEFS = {
     range: 140, falloffStart: 32, falloffEnd: 95, minDamageMult: 0.68,
     pellets: 1, adsFov: 54, adsSpeedMult: 0.55, switchTime: 0.42,
     audio: 'rifle', tracerColor: 0xffdd99,
-    hipPos: [0.32, -0.28, -0.62], adsPos: [0, -0.0968, -0.68],
+    hipPos: [0.23, -0.21, -0.50], adsPos: [0, -0.0968, -0.68],
     // visual recoil identity: heavy rifle kicks hard and recovers slowly
     visualKick: 1.0, visualKickRot: 0.9, recoilReturn: 8.5,
   },
@@ -33,7 +33,7 @@ export const WEAPON_DEFS = {
     range: 90, falloffStart: 18, falloffEnd: 55, minDamageMult: 0.55,
     pellets: 1, adsFov: 60, adsSpeedMult: 0.62, switchTime: 0.36,
     audio: 'smg', tracerColor: 0xffe0a0,
-    hipPos: [0.30, -0.26, -0.55], adsPos: [0, -0.0856, -0.6],
+    hipPos: [0.22, -0.20, -0.46], adsPos: [0, -0.0856, -0.6],
     // compact SMG: low visual recoil, fast recovery
     visualKick: 0.6, visualKickRot: 0.55, recoilReturn: 13.5,
   },
@@ -46,7 +46,7 @@ export const WEAPON_DEFS = {
     range: 40, falloffStart: 7, falloffEnd: 24, minDamageMult: 0.22,
     pellets: 8, adsFov: 66, adsSpeedMult: 0.7, switchTime: 0.5,
     audio: 'shotgun', tracerColor: 0xffd090,
-    hipPos: [0.33, -0.29, -0.62], adsPos: [0, -0.06, -0.7],
+    hipPos: [0.24, -0.22, -0.52], adsPos: [0, -0.06, -0.7],
     visualKick: 1.7, visualKickRot: 1.8, recoilReturn: 7.0,
   },
 };
@@ -67,24 +67,24 @@ function gunMaterials(textures) {
   return {
     // clearcoated physical materials give machined metal / polymer their sheen
     metal: new THREE.MeshPhysicalMaterial({
-      color: wear ? 0xc8ccd2 : 0x343941, map: wear, metalness: 0.75, roughness: 0.42,
+      color: wear ? 0xe8ecf2 : 0x3d434c, map: wear, metalness: 0.72, roughness: 0.38,
       clearcoat: 0.35, clearcoatRoughness: 0.4, ...nrm(wearNrm, 0.25),
     }),
     dark: new THREE.MeshPhysicalMaterial({
-      color: 0x1d1f24, metalness: 0.5, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4,
+      color: 0x35393f, metalness: 0.5, roughness: 0.46, clearcoat: 0.35, clearcoatRoughness: 0.4,
       ...nrm(grainNrm, 0.2),
     }),
     polymer: new THREE.MeshPhysicalMaterial({
-      color: 0x26282d, metalness: 0.1, roughness: 0.72, clearcoat: 0.25, clearcoatRoughness: 0.6,
+      color: 0x3d424a, metalness: 0.1, roughness: 0.68, clearcoat: 0.25, clearcoatRoughness: 0.6,
       sheen: 0.4, sheenColor: new THREE.Color(0x3a3f48), sheenRoughness: 0.8,
       ...nrm(grainNrm, 0.3),
     }),
-    tan: new THREE.MeshStandardMaterial({ color: 0x8a7a58, metalness: 0.2, roughness: 0.7, ...nrm(grainNrm, 0.25) }),
+    tan: new THREE.MeshStandardMaterial({ color: 0x9a8a68, metalness: 0.2, roughness: 0.7, ...nrm(grainNrm, 0.25) }),
     wood: new THREE.MeshPhysicalMaterial({
       color: 0x5e4a32, metalness: 0.05, roughness: 0.55, clearcoat: 0.5, clearcoatRoughness: 0.35,
       ...nrm(woodNrm, 0.35),
     }),
-    glove: new THREE.MeshStandardMaterial({ color: 0x2e2a26, metalness: 0.05, roughness: 0.95, ...nrm(grainNrm, 0.35) }),
+    glove: new THREE.MeshStandardMaterial({ color: 0x3d3831, metalness: 0.05, roughness: 0.95, ...nrm(grainNrm, 0.35) }),
     sleeve: new THREE.MeshStandardMaterial({
       color: camo ? 0x8a8a8a : 0x3a3f32, map: camo, metalness: 0.05, roughness: 0.95,
     }),
@@ -141,7 +141,7 @@ function addArm(group, M, hand, elbow, upperEnd, { thickness = 0.06, fingers = n
   // forearm
   addLimb(group, M.sleeve, hand, elbow, thickness);
   // cuff at the wrist — oversized so it overlaps the sleeve joint (no gaps)
-  const cuff = new THREE.Mesh(new THREE.BoxGeometry(thickness * 1.5, thickness * 1.5, 0.07), M.glove);
+  const cuff = new THREE.Mesh(new RoundedBoxGeometry(thickness * 1.5, thickness * 1.5, 0.07, 2, 0.01), M.glove);
   cuff.position.set(...hand);
   cuff.lookAt(new THREE.Vector3(...elbow));
   group.add(cuff);
@@ -153,22 +153,23 @@ function addArm(group, M, hand, elbow, upperEnd, { thickness = 0.06, fingers = n
   // upper arm heading off-screen
   upperGroup.add(addLimb(upperGroup, M.sleeve, elbow, upperEnd, thickness * 1.1));
   // glove + fingers — glove overlaps the grip/handguard so no gap shows
-  const glove = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.08, 0.11), M.glove);
+  const glove = new THREE.Mesh(new RoundedBoxGeometry(0.056, 0.08, 0.11, 2, 0.014), M.glove);
   glove.position.set(...hand);
   group.add(glove);
   if (fingers) {
-    for (let i = 0; i < 3; i++) {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.018, 0.022), M.glove);
-      f.position.set(fingers[0], fingers[1] - i * 0.021, fingers[2]);
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Mesh(new RoundedBoxGeometry(0.046, 0.016, 0.024, 2, 0.006), M.glove);
+      f.position.set(fingers[0], fingers[1] - i * 0.019, fingers[2] + i * 0.005);
+      f.rotation.x = -0.15 - i * 0.05; // fingers curl around the grip
       group.add(f);
     }
-    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.02), M.glove);
+    const thumb = new THREE.Mesh(new RoundedBoxGeometry(0.022, 0.05, 0.022, 2, 0.008), M.glove);
     thumb.position.set(fingers[0] + 0.03, fingers[1] + 0.01, fingers[2] + 0.01);
     thumb.rotation.z = -0.4;
     group.add(thumb);
   }
   // knuckle plate
-  const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.025, 0.05), M.dark);
+  const knuckle = new THREE.Mesh(new RoundedBoxGeometry(0.04, 0.025, 0.05, 2, 0.008), M.dark);
   knuckle.position.set(hand[0], hand[1] + 0.045, hand[2] - 0.01);
   group.add(knuckle);
   return [upperGroup];
@@ -277,7 +278,8 @@ function buildRifle(M) {
     addPart(mag, new THREE.BoxGeometry(0.052, 0.008, 0.012), M.metal, 0, -0.06 - i * 0.03, 0.006 + i * 0.012, 0.3); // witness holes
   }
   // trigger + guard
-  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.06), M.dark, 0, -0.078, -0.02);
+  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.085), M.dark, 0, -0.098, -0.025);
+  addPart(g, new THREE.BoxGeometry(0.008, 0.055, 0.008), M.dark, 0, -0.0705, -0.064); // guard front post
   addPart(g, new THREE.BoxGeometry(0.008, 0.03, 0.008), M.dark, 0, -0.062, -0.05);
   addPart(g, new THREE.BoxGeometry(0.006, 0.025, 0.008), M.metal, 0, -0.066, -0.015, 0.3);
   // receiver pins + takedown marks
@@ -296,6 +298,35 @@ function buildRifle(M) {
   addPart(g, new THREE.BoxGeometry(0.014, 0.006, 0.5), M.dark, -0.038, -0.075, -0.18, 0.06, 0, 0.04);
   addPart(g, new THREE.BoxGeometry(0.02, 0.03, 0.012), M.metal, -0.032, -0.06, 0.16);   // stock swivel
   addPart(g, new THREE.BoxGeometry(0.02, 0.03, 0.012), M.metal, -0.035, -0.05, -0.44); // handguard swivel
+  // --- detail pass: mechanical depth and silhouette ---
+  // forward assist with knurled cap (right rear receiver)
+  addPart(g, new THREE.CylinderGeometry(0.009, 0.009, 0.022, 10), M.dark, 0.043, 0.028, 0.015, 0, 0, Math.PI / 2);
+  addPart(g, new THREE.CylinderGeometry(0.011, 0.011, 0.006, 10), M.metal, 0.055, 0.028, 0.015, 0, 0, Math.PI / 2);
+  // barrel nut, handguard end cap, QD sling socket
+  addPart(g, new THREE.CylinderGeometry(0.019, 0.019, 0.026, 14), M.metal, 0, 0.012, -0.245, Math.PI / 2);
+  addPart(g, new THREE.BoxGeometry(0.06, 0.072, 0.016), M.dark, 0, -0.008, -0.525);
+  addPart(g, new THREE.CylinderGeometry(0.008, 0.008, 0.012, 8), M.metal, -0.037, -0.02, -0.42, 0, 0, Math.PI / 2);
+  // compensator ports + crown ring
+  for (let i = 0; i < 3; i++) {
+    addPart(g, new THREE.BoxGeometry(0.02, 0.008, 0.012), M.dark, 0, 0.03, -0.682 - i * 0.016);
+  }
+  for (const sx of [-1, 1]) {
+    addPart(g, new THREE.BoxGeometry(0.008, 0.012, 0.02), M.dark, sx * 0.02, 0.012, -0.70);
+  }
+  addPart(g, new THREE.CylinderGeometry(0.023, 0.023, 0.008, 14), M.metal, 0, 0.012, -0.737, Math.PI / 2);
+  // ghost-ring rear aperture framing the tritium dots
+  addPart(g, new THREE.TorusGeometry(0.021, 0.0028, 6, 20), M.dark, 0, 0.121, -0.04);
+  // receiver side plate seam + serial plate
+  addPart(g, new THREE.BoxGeometry(0.004, 0.02, 0.2), M.dark, 0.039, 0.0, -0.14);
+  addPart(g, new THREE.BoxGeometry(0.02, 0.012, 0.03), M.metal, -0.039, -0.02, -0.18);
+  // handguard side rail sections
+  for (const sx of [-1, 1]) {
+    addPart(g, new THREE.BoxGeometry(0.006, 0.02, 0.08), M.metal, sx * 0.034, 0.022, -0.34);
+    addPart(g, new THREE.BoxGeometry(0.006, 0.02, 0.08), M.metal, sx * 0.034, 0.022, -0.44);
+  }
+  // stock adjustment lever + support strut
+  addPart(g, new THREE.BoxGeometry(0.012, 0.02, 0.03), M.dark, 0.03, -0.055, 0.13);
+  addPart(g, new THREE.BoxGeometry(0.008, 0.03, 0.1), M.metal, -0.026, -0.03, 0.14);
   // --- sights (heights preserved for ADS alignment) ---
   addPart(g, new THREE.BoxGeometry(0.044, 0.014, 0.026), M.dark, 0, 0.066, -0.04);
   addPart(g, new THREE.BoxGeometry(0.011, 0.054, 0.024), M.dark, -0.0165, 0.093, -0.04);
@@ -367,17 +398,27 @@ function buildSmg(M) {
   addPart(mag, new RoundedBoxGeometry(0.044, 0.12, 0.07, 2, 0.005), M.dark, 0, -0.05, 0.0, 0.08);   // upper segment
   addPart(mag, new RoundedBoxGeometry(0.042, 0.09, 0.066, 2, 0.005), M.dark, 0, -0.14, 0.018, 0.2); // lower segment (curve)
   addPart(mag, new THREE.BoxGeometry(0.048, 0.02, 0.075), M.polymer, 0, -0.19, 0.032, 0.2);         // baseplate
+  addPart(mag, new THREE.BoxGeometry(0.05, 0.014, 0.08), M.polymer, 0, -0.205, 0.036, 0.2);       // extension
   // top rail + hands
   addPart(g, new THREE.BoxGeometry(0.03, 0.012, 0.26), M.metal, 0, 0.042, -0.14);
   for (let i = 0; i < 5; i++) {
     addPart(g, new THREE.BoxGeometry(0.034, 0.007, 0.02), M.metal, 0, 0.05, -0.04 - i * 0.045);
   }
-  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.05), M.dark, 0, -0.068, -0.03);       // trigger guard
+  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.07), M.dark, 0, -0.088, -0.032);       // trigger guard bottom
+  addPart(g, new THREE.BoxGeometry(0.008, 0.045, 0.008), M.dark, 0, -0.0655, -0.064); // guard front post
   addPart(g, new THREE.BoxGeometry(0.006, 0.022, 0.008), M.metal, 0, -0.058, -0.025, 0.3);
   // side light module + sling loop
   addPart(g, new THREE.BoxGeometry(0.024, 0.028, 0.06), M.dark, -0.034, -0.005, -0.26);
   addPart(g, new THREE.CylinderGeometry(0.012, 0.014, 0.018, 10), M.lens, -0.034, -0.005, -0.30, Math.PI / 2);
   addPart(g, new THREE.BoxGeometry(0.016, 0.026, 0.012), M.metal, 0.03, -0.05, 0.14);
+  // --- detail pass ---
+  addPart(g, new THREE.CylinderGeometry(0.015, 0.015, 0.02, 12), M.metal, 0, 0.012, -0.335, Math.PI / 2); // barrel nut
+  addPart(g, new THREE.CylinderGeometry(0.008, 0.008, 0.012, 8), M.metal, -0.028, -0.02, -0.30, 0, 0, Math.PI / 2); // QD socket
+  addPart(g, new THREE.CylinderGeometry(0.009, 0.009, 0.02, 10), M.dark, 0.033, 0.025, 0.0, 0, 0, Math.PI / 2); // forward assist
+  addPart(g, new THREE.CylinderGeometry(0.025, 0.025, 0.012, 14), M.dark, 0, 0.012, -0.525, Math.PI / 2); // suppressor end cap
+  addPart(g, new THREE.TorusGeometry(0.019, 0.0025, 6, 20), M.dark, 0, 0.107, -0.02); // ghost ring
+  addPart(g, new THREE.BoxGeometry(0.004, 0.016, 0.14), M.dark, 0.030, 0.0, -0.09); // side plate seam
+  addPart(g, new THREE.CylinderGeometry(0.006, 0.006, 0.034, 8), M.metal, 0, -0.015, 0.03, 0, 0, Math.PI / 2); // stock hinge pin
   // --- sights (heights preserved) ---
   addPart(g, new THREE.BoxGeometry(0.04, 0.012, 0.024), M.dark, 0, 0.06, -0.02);
   addPart(g, new THREE.BoxGeometry(0.01, 0.046, 0.022), M.dark, -0.015, 0.083, -0.02);
@@ -436,11 +477,20 @@ function buildShotgun(M) {
   g.add(stock);
   addPart(stock, new RoundedBoxGeometry(0.052, 0.085, 0.2, 2, 0.01), M.wood, 0, 0, 0.1);
   addPart(stock, new THREE.BoxGeometry(0.056, 0.05, 0.08), M.dark, 0, -0.005, 0.08);     // checkering panel
+  addPart(stock, new THREE.BoxGeometry(0.04, 0.016, 0.12), M.wood, 0, 0.048, 0.10);      // comb ridge
   addPart(stock, new THREE.BoxGeometry(0.056, 0.095, 0.02), M.rubber, 0, -0.005, 0.21);  // buttpad
   // grip + trigger guard
   addPart(g, new RoundedBoxGeometry(0.044, 0.11, 0.06, 2, 0.009), M.polymer, 0, -0.09, 0.04, -0.3);
-  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.06), M.dark, 0, -0.072, -0.01);
+  addPart(g, new THREE.BoxGeometry(0.008, 0.008, 0.085), M.dark, 0, -0.092, -0.015);
+  addPart(g, new THREE.BoxGeometry(0.008, 0.05, 0.008), M.dark, 0, -0.067, -0.055); // guard front post
   addPart(g, new THREE.BoxGeometry(0.006, 0.024, 0.008), M.metal, 0, -0.06, -0.005, 0.3);
+  // --- detail pass ---
+  addPart(g, new THREE.BoxGeometry(0.048, 0.075, 0.018), M.dark, 0, 0.002, -0.66); // barrel band
+  for (let i = 0; i < 3; i++) {
+    addPart(g, new THREE.CylinderGeometry(0.019, 0.019, 0.01, 12), M.metal, 0, 0.022, -0.34 - i * 0.1, Math.PI / 2); // heat rings
+  }
+  addPart(g, new THREE.BoxGeometry(0.03, 0.02, 0.05), M.dark, 0.036, -0.03, -0.06); // loading gate
+  addPart(g, new THREE.CylinderGeometry(0.019, 0.019, 0.012, 12), M.dark, 0, 0.022, -0.805, Math.PI / 2); // muzzle crown
   // bead sight with a visible ramp support (height preserved)
   addPart(g, new THREE.BoxGeometry(0.02, 0.012, 0.08), M.metal, 0, 0.043, -0.75, -0.15); // ramp base
   addPart(g, new THREE.BoxGeometry(0.012, 0.045, 0.02), M.metal, 0, 0.0595, -0.78);
@@ -499,18 +549,18 @@ export class WeaponSystem {
 
     // viewmodel lighting (independent of world time-of-day)
     // classic three-point setup: warm sun key + cool camera fill + strong rim
-    const amb = new THREE.AmbientLight(0xbfc8d8, 0.95);
+    const amb = new THREE.AmbientLight(0xbfc8d8, 1.15);
     this.viewScene.add(amb);
     const key = new THREE.DirectionalLight(0xffe0b8, 2.4);
     key.position.set(-0.5, 1, 0.6);
     this.viewScene.add(key);
     this.viewKeyLight = key; // direction synced with the world sun each frame
     // camera-attached fill: keeps front faces readable at every view angle
-    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35);
-    fill.position.set(0.55, -0.25, 1);
+    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.6);
+    fill.position.set(0.35, 0.15, 1);
     this.viewScene.add(fill);
     // rim from behind the weapon: cool edge light that separates it from the scene
-    const rim = new THREE.DirectionalLight(0x9db8ff, 0.85);
+    const rim = new THREE.DirectionalLight(0x9db8ff, 1.0);
     rim.position.set(0.8, 0.55, -1);
     this.viewScene.add(rim);
     this.viewFlashLight = new THREE.PointLight(0xffc070, 0, 3, 2);
@@ -1136,7 +1186,7 @@ export class WeaponSystem {
       lerp(hip[1], ads[1], this.adsT),
       lerp(hip[2], ads[2], this.adsT)
     );
-    this.weaponRoot.rotation.set(0, lerp(0.045, 0, this.adsT), 0);
+    this.weaponRoot.rotation.set(0, lerp(0.10, 0, this.adsT), lerp(-0.05, 0, this.adsT));
 
     // --- swayGroup: look sway ---
     const swayScale = 1 - this.adsT * 0.6;
@@ -1221,7 +1271,7 @@ export class WeaponSystem {
       const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
       const lx = SUN_DIR.x * cy - SUN_DIR.z * sy;
       const lz = SUN_DIR.x * sy + SUN_DIR.z * cy;
-      this.viewKeyLight.position.set(lx * 2, Math.max(SUN_DIR.y, 0.25) * 2 + 0.4, lz * 2);
+      this.viewKeyLight.position.set(lx * 1.2 - 0.3, Math.max(SUN_DIR.y, 0.3) * 1.6 + 0.7, lz * 1.2 + 0.8);
     }
 
     // muzzle flash sprite follows the muzzle

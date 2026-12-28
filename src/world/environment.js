@@ -70,8 +70,10 @@ export const MOON_DIR = new THREE.Vector3(0.52, 0.42, 0.38).normalize();
 const _camDir = new THREE.Vector3();
 
 export function createEnvironment(scene, renderer, quality = 'high', textures = null) {
-  // sunset haze color preserved; slightly tighter range adds atmospheric depth
-  scene.fog = new THREE.Fog(0xb07f56, 40, 300);
+  // Hitman-style aerial haze: distant buildings fade into the warm horizon
+  // color instead of a dark brown. Near plane keeps the compound crisp;
+  // the far plane pulls the city and mountains into layered haze.
+  scene.fog = new THREE.Fog(0xe8b088, 50, 220);
 
   // --- sky dome ---
   const cloudTex = textures ? textures.get('clouds', 1, 1) : null;
@@ -236,30 +238,65 @@ export function createEnvironment(scene, renderer, quality = 'high', textures = 
       buckets[variant].push(geo);
       let topY = h - 2;
       let cw = w, cd = d;
-      const setbacks = rng() < 0.4 ? (rng() < 0.25 ? 2 : 1) : 0;
-      for (let s = 0; s < setbacks; s++) {
-        cw *= 0.6 + rng() * 0.2;
-        cd *= 0.6 + rng() * 0.2;
-        const sh = h * (0.15 + rng() * 0.25);
+      // Subtle setbacks only: real towers step in slightly, not ziggurat-style.
+      // One setback max, shrinking 8-15 percent, sometimes off-center.
+      if (h > 26 && rng() < 0.35) {
+        const shrink = 0.85 + rng() * 0.1;
+        cw *= shrink;
+        cd *= shrink;
+        const sh = h * (0.06 + rng() * 0.1);
+        const ox = (rng() - 0.5) * (w - cw) * 0.8;
+        const oz = (rng() - 0.5) * (d - cd) * 0.8;
         const g2 = new THREE.BoxGeometry(cw, sh, cd);
         scaleBoxUV(g2, cw, sh, cd);
-        g2.applyMatrix4(compose(x, topY + sh / 2, z, rotY));
+        g2.applyMatrix4(compose(x + ox, topY + sh / 2, z + oz, rotY));
         buckets[variant].push(g2);
         topY += sh;
       }
+      // Flat roof with a parapet rim — reads as a real roof, not a pyramid.
+      const rimH = 0.5 + rng() * 0.5;
+      const rimT = 0.25;
+      const rimGeos = [
+        [cw, rimH, rimT, 0, topY + rimH / 2, cd / 2 - rimT / 2],
+        [cw, rimH, rimT, 0, topY + rimH / 2, -cd / 2 + rimT / 2],
+        [rimT, rimH, cd, cw / 2 - rimT / 2, topY + rimH / 2, 0],
+        [rimT, rimH, cd, -cw / 2 + rimT / 2, topY + rimH / 2, 0],
+      ];
+      for (const [rw, rh, rd, ox, oy, oz] of rimGeos) {
+        const rg = new THREE.BoxGeometry(rw, rh, rd);
+        rg.applyMatrix4(compose(x + ox, oy, z + oz, rotY));
+        details.push(rg);
+      }
       const roll = rng();
-      if (h > 30 && roll < 0.55) {
-        const ah = 5 + rng() * 9;
-        const ag = new THREE.CylinderGeometry(0.12, 0.3, ah, 5);
+      if (h > 30 && roll < 0.4) {
+        // Straight antenna mast with crossbars — no cone spikes.
+        const ah = 4 + rng() * 7;
+        const ag = new THREE.CylinderGeometry(0.09, 0.12, ah, 6);
         ag.applyMatrix4(compose(x, topY + ah / 2, z, rotY));
         details.push(ag);
+        for (let b = 1; b <= 2; b++) {
+          const bg = new THREE.BoxGeometry(1.6 - b * 0.4, 0.08, 0.08);
+          bg.applyMatrix4(compose(x, topY + ah * (b / 3), z, rotY));
+          details.push(bg);
+        }
         topY += ah;
         if (h > 45) warningSpots.push(new THREE.Vector3(x, topY + 0.6, z));
-      } else if (roll < 0.8) {
-        const bw = 2 + rng() * 3.5;
-        const bg = new THREE.BoxGeometry(bw, 1.5 + rng() * 2.5, bw * (0.7 + rng() * 0.6));
-        bg.applyMatrix4(compose(x + (rng() - 0.5) * cw * 0.5, topY + 1.2, z + (rng() - 0.5) * cd * 0.5, rotY));
+      } else if (roll < 0.85) {
+        // Off-center rooftop mechanical penthouse + HVAC units.
+        const bw = 2 + rng() * 3;
+        const bh = 1.2 + rng() * 1.8;
+        const bg = new THREE.BoxGeometry(bw, bh, bw * (0.7 + rng() * 0.5));
+        bg.applyMatrix4(compose(
+          x + (rng() - 0.5) * cw * 0.5, topY + bh / 2, z + (rng() - 0.5) * cd * 0.5, rotY));
         details.push(bg);
+        const units = 1 + Math.floor(rng() * 3);
+        for (let u = 0; u < units; u++) {
+          const uw = 0.8 + rng() * 1.2;
+          const ug = new THREE.BoxGeometry(uw, 0.5 + rng() * 0.5, uw * 0.8);
+          ug.applyMatrix4(compose(
+            x + (rng() - 0.5) * cw * 0.7, topY + 0.4, z + (rng() - 0.5) * cd * 0.7, rotY));
+          details.push(ug);
+        }
       }
     };
 

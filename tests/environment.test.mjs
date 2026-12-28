@@ -64,8 +64,8 @@ try {
     `decalMeshes=${stats.decalMeshes}`);
   check('bloom strength reduced to 0.32', Math.abs(stats.bloomStrength - 0.32) < 0.001, `strength=${stats.bloomStrength}`);
   check('bloom threshold raised to 0.85', Math.abs(stats.bloomThreshold - 0.85) < 0.001, `threshold=${stats.bloomThreshold}`);
-  check('fog depth tuned (40/300), sunset color preserved',
-    stats.fogNear === 40 && stats.fogFar === 300 && stats.fogColor === 'b07f56',
+  check('fog depth tuned (50/220), horizon-matched haze color',
+    stats.fogNear === 50 && stats.fogFar === 220 && stats.fogColor === 'e8b088',
     JSON.stringify(stats));
 
   // particle pools stay capped under heavy load

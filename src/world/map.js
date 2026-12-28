@@ -1133,29 +1133,64 @@ class MapBuilder {
     mesh.receiveShadow = true;
     this.group.add(mesh);
     this.physics.addCentered(cx, 0.525, cz, 0.72, 1.05, 0.72, 'world', 'metal');
-    // fire sprites
-    const fireTex = this.tex.sprite('flash');
-    const fires = [];
-    for (let i = 0; i < 3; i++) {
+    // fire: cycling flame tongues that rise, sway, shrink and fade.
+    // All motion is a deterministic function of t so recordings reproduce.
+    const fireTex = this.tex.sprite('flame');
+    const flames = [];
+    for (let i = 0; i < 7; i++) {
       const mat = new THREE.SpriteMaterial({
-        map: fireTex, color: i === 0 ? 0xffe0a0 : 0xff7a2a, transparent: true,
-        blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9,
+        map: fireTex, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
       });
       const sp = new THREE.Sprite(mat);
-      sp.position.set(cx + (this.rng() - 0.5) * 0.3, 1.15 + i * 0.25, cz + (this.rng() - 0.5) * 0.3);
-      const s = 0.9 - i * 0.2;
-      sp.scale.set(s, s * 1.4, 1);
+      sp.center.set(0.5, 0.92); // position = flame root, not sprite middle
       this.group.add(sp);
-      fires.push({ sp, mat, base: s, phase: this.rng() * 10 });
+      flames.push({
+        sp, mat,
+        phase: this.rng(),
+        life: 0.7 + this.rng() * 0.55,
+        swayAmp: 0.08 + this.rng() * 0.14,
+        swayFreq: 2.2 + this.rng() * 3.5,
+        drift: (this.rng() - 0.5) * 0.45,
+        size: 0.5 + this.rng() * 0.4,
+        spin: (this.rng() - 0.5) * 0.5,
+        ox: (this.rng() - 0.5) * 0.3,
+        oz: (this.rng() - 0.5) * 0.3,
+      });
     }
-    // smoke wisp
-    let smoke = null;
+    // embers: small bright sparks rising higher and faster than the flames
+    const emberTex = this.tex.sprite('spark');
+    const embers = [];
+    for (let i = 0; i < 5; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: emberTex, color: 0xffb050, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      this.group.add(sp);
+      embers.push({
+        sp, mat,
+        phase: this.rng(),
+        life: 1.1 + this.rng() * 0.9,
+        swayAmp: 0.15 + this.rng() * 0.25,
+        swayFreq: 1.5 + this.rng() * 2.5,
+        drift: (this.rng() - 0.5) * 0.9,
+        size: 0.05 + this.rng() * 0.05,
+        ox: (this.rng() - 0.5) * 0.4,
+        oz: (this.rng() - 0.5) * 0.4,
+      });
+    }
+    // smoke: two puffs cycling upward with wind drift
     const smokeTex = this.tex.sprite('smoke');
-    const smokeMat = new THREE.SpriteMaterial({ map: smokeTex, color: 0x3a3a40, transparent: true, opacity: 0.25, depthWrite: false });
-    smoke = new THREE.Sprite(smokeMat);
-    smoke.position.set(cx, 2.2, cz);
-    smoke.scale.set(1.6, 1.6, 1);
-    this.group.add(smoke);
+    const smokes = [];
+    for (let i = 0; i < 2; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: smokeTex, color: 0x3a3a40, transparent: true, opacity: 0, depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      this.group.add(sp);
+      smokes.push({ sp, mat, phase: i * 0.5 + this.rng() * 0.2, life: 3.2 + this.rng() });
+    }
     let lightObj = null;
     if (light) {
       lightObj = new THREE.PointLight(0xff8a3a, 9, 14, 2);
@@ -1163,19 +1198,51 @@ class MapBuilder {
       this.group.add(lightObj);
     }
     this.animated.push((t) => {
-      for (const f of fires) {
-        const flick = 0.75 + 0.25 * Math.sin(t * 13 + f.phase) * Math.sin(t * 7.3 + f.phase * 2);
-        f.mat.opacity = 0.85 * flick;
-        const s = f.base * (0.85 + 0.3 * flick);
-        f.sp.scale.set(s, s * 1.4, 1);
+      for (const f of flames) {
+        const u = (t / f.life + f.phase) % 1; // 0..1 life progress
+        const sway = Math.sin(t * f.swayFreq + f.phase * 40) * f.swayAmp * (0.25 + u);
+        f.sp.position.set(
+          cx + f.ox + sway + f.drift * u,
+          1.02 + u * 1.45,
+          cz + f.oz + Math.cos(t * f.swayFreq * 0.7 + f.phase * 30) * f.swayAmp * 0.6
+        );
+        // grow fast, hold, shrink and narrow near the end of life
+        const grow = Math.min(1, u * 6);
+        const shrink = 1 - Math.max(0, (u - 0.5) / 0.5);
+        const s = f.size * grow * (0.3 + 0.7 * shrink);
+        f.sp.scale.set(s * (1 - u * 0.5), s * 1.6, 1);
+        f.mat.opacity = Math.min(1, u * 8) * (1 - u * u) * 0.95;
+        // young flame is bright yellow; old flame cools to deep orange
+        f.mat.color.setRGB(1, 0.88 - u * 0.5, 0.6 - u * 0.55);
+        f.mat.rotation = f.spin * u;
       }
-      const rise = (t * 0.35) % 1;
-      smoke.position.y = 1.8 + rise * 2.5;
-      smoke.position.x = cx + rise * 0.8;
-      const ss = 1.2 + rise * 2.2;
-      smoke.scale.set(ss, ss, 1);
-      smokeMat.opacity = 0.28 * (1 - rise);
-      if (lightObj) lightObj.intensity = 8 + Math.sin(t * 17) * 2.5 + Math.sin(t * 5.1) * 1.5;
+      for (const e of embers) {
+        const u = (t / e.life + e.phase) % 1;
+        const sway = Math.sin(t * e.swayFreq + e.phase * 50) * e.swayAmp * u;
+        e.sp.position.set(
+          cx + e.ox + sway + e.drift * u,
+          1.1 + u * 2.6,
+          cz + e.oz + Math.cos(t * e.swayFreq * 0.8 + e.phase * 20) * e.swayAmp * u
+        );
+        const s = e.size * (1 - u * 0.6);
+        e.sp.scale.set(s, s, 1);
+        // blink as embers cool
+        e.mat.opacity = (1 - u) * (0.55 + 0.45 * Math.sin(t * 23 + e.phase * 60));
+      }
+      for (const s of smokes) {
+        const u = (t / s.life + s.phase) % 1;
+        s.sp.position.set(cx + u * 1.1, 1.9 + u * 3.2, cz + u * 0.4);
+        const ss = 1.1 + u * 2.6;
+        s.sp.scale.set(ss, ss, 1);
+        s.mat.opacity = 0.3 * Math.min(1, u * 4) * (1 - u);
+        s.mat.rotation = u * 0.8;
+      }
+      if (lightObj) {
+        lightObj.intensity = 7.5
+          + Math.sin(t * 17.3) * 2.0
+          + Math.sin(t * 7.1 + 1.3) * 1.6
+          + Math.sin(t * 31.7 + 0.7) * 0.9;
+      }
     });
   }
 

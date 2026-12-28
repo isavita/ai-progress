@@ -11,12 +11,13 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp, damp, rand, angleDelta } from '../core/utils.js';
 
 export const ENEMY_TYPES = {
   grunt: {
     id: 'grunt', label: 'GRUNT', hp: 100, speed: 3.15, scale: 1.0,
-    uniform: 0x6b6f5a, vest: 0x393d33, skin: 0x8a6a52, camo: 'green',
+    uniform: 0x7d8268, vest: 0x4d5344, skin: 0x8a6a52, camo: 'green',
     visorGlow: 0x2a3a24, accent: null,
     weapon: 'rifle', damage: 9, burst: 4, burstGap: 0.115, cooldown: [0.75, 1.35],
     viewRange: 52, preferredRange: [10, 30], spread: 0.03, reaction: 0.42,
@@ -24,7 +25,7 @@ export const ENEMY_TYPES = {
   },
   rusher: {
     id: 'rusher', label: 'RUSHER', hp: 75, speed: 4.5, scale: 0.94,
-    uniform: 0x7a4038, vest: 0x2e2422, skin: 0x8a6a52, camo: 'tan',
+    uniform: 0x8f4c42, vest: 0x453634, skin: 0x8a6a52, camo: 'tan',
     visorGlow: 0x4a1a12, accent: 0x9e2b1e,
     weapon: 'smg', damage: 5.5, burst: 6, burstGap: 0.085, cooldown: [0.5, 0.95],
     viewRange: 44, preferredRange: [3, 13], spread: 0.045, reaction: 0.28,
@@ -32,7 +33,7 @@ export const ENEMY_TYPES = {
   },
   heavy: {
     id: 'heavy', label: 'HEAVY', hp: 240, speed: 2.25, scale: 1.18,
-    uniform: 0x3d4a3a, vest: 0x222820, skin: 0x7a5a44, camo: 'black',
+    uniform: 0x4d5c48, vest: 0x343c30, skin: 0x7a5a44, camo: 'black',
     visorGlow: 0x1a2a3a, accent: null,
     weapon: 'heavy', damage: 11, burst: 8, burstGap: 0.1, cooldown: [1.0, 1.7],
     viewRange: 58, preferredRange: [14, 36], spread: 0.038, reaction: 0.55,
@@ -40,7 +41,7 @@ export const ENEMY_TYPES = {
   },
   marksman: {
     id: 'marksman', label: 'MARKSMAN', hp: 90, speed: 2.6, scale: 1.0,
-    uniform: 0x4a4e54, vest: 0x2e3238, skin: 0x8a6a52, camo: 'gray',
+    uniform: 0x5c626a, vest: 0x434a52, skin: 0x8a6a52, camo: 'gray',
     visorGlow: 0x3a2a10, accent: null,
     weapon: 'marksman', damage: 24, burst: 1, burstGap: 0.2, cooldown: [1.7, 2.8],
     viewRange: 68, preferredRange: [24, 48], spread: 0.014, reaction: 0.65,
@@ -48,7 +49,7 @@ export const ENEMY_TYPES = {
   },
   juggernaut: {
     id: 'juggernaut', label: 'JUGGERNAUT', hp: 900, speed: 1.9, scale: 1.35,
-    uniform: 0x2e2a26, vest: 0x1a1816, skin: 0x7a5a44, camo: 'black',
+    uniform: 0x413c36, vest: 0x2e2a26, skin: 0x7a5a44, camo: 'black',
     visorGlow: 0x5a1a0a, accent: 0xb03a2e,
     weapon: 'heavy', damage: 14, burst: 12, burstGap: 0.08, cooldown: [0.9, 1.4],
     viewRange: 60, preferredRange: [8, 26], spread: 0.05, reaction: 0.5,
@@ -97,6 +98,11 @@ class PartBuilder {
 
   box(w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
     return this.add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
+  }
+
+  rbox(w, h, d, r, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+    const rr = Math.max(1e-4, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4));
+    return this.add(new RoundedBoxGeometry(w, h, d, 2, rr), mat, x, y, z, rx, ry, rz);
   }
 
   cyl(rTop, rBot, h, seg, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
@@ -217,13 +223,19 @@ function buildSoldierTemplate(type, textures) {
   const M = {
     uniform: new THREE.MeshStandardMaterial({
       color: camoTex ? 0xffffff : type.uniform, map: camoTex, roughness: 0.93, metalness: 0.02,
+      emissive: camoTex ? 0xffffff : type.uniform, emissiveMap: camoTex || null,
+      emissiveIntensity: 0.28,
     }),
-    vest: new THREE.MeshStandardMaterial({ color: type.vest, roughness: 0.85, metalness: 0.08 }),
+    vest: new THREE.MeshStandardMaterial({ color: type.vest, roughness: 0.85, metalness: 0.08,
+      emissive: type.vest, emissiveIntensity: 0.42 }),
     skin: new THREE.MeshStandardMaterial({ color: type.skin, roughness: 0.9 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.7, metalness: 0.3 }),
-    rubber: new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.95 }),
-    gunmetal: new THREE.MeshStandardMaterial({ color: 0x26282e, roughness: 0.4, metalness: 0.8 }),
-    polymer: new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.75, metalness: 0.2 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x2e3138, roughness: 0.7, metalness: 0.3,
+      emissive: 0x2e3138, emissiveIntensity: 0.42 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x222226, roughness: 0.95 }),
+    gunmetal: new THREE.MeshStandardMaterial({ color: 0x3a3d45, roughness: 0.4, metalness: 0.8 }),
+    polymer: new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.75, metalness: 0.2 }),
+    webbing: new THREE.MeshStandardMaterial({ color: 0x7a7360, roughness: 0.95,
+      emissive: 0x7a7360, emissiveIntensity: 0.30 }),
     visor: new THREE.MeshStandardMaterial({
       color: 0x0a0c10, roughness: 0.25, metalness: 0.6,
       emissive: type.visorGlow ?? 0x223344, emissiveIntensity: 0.7,
@@ -236,11 +248,12 @@ function buildSoldierTemplate(type, textures) {
     // light fabric panels (helmet + upper arms): high-visibility khaki that
     // contrasts with the dark vest and shadowed ground. A subtle cool rim
     // separates soldiers from dark backgrounds. Vests stay dark.
-    panel: new THREE.MeshStandardMaterial({ color: 0xb5ab8e, roughness: 0.92, metalness: 0.02 }),
+    panel: new THREE.MeshStandardMaterial({ color: 0xb5ab8e, roughness: 0.92, metalness: 0.02,
+      emissive: 0xb5ab8e, emissiveIntensity: 0.22 }),
   };
   applyRimLight(M.panel, 0.09, 0.14, 0.26, 3.0);
   M.panel.userData.flash = true;
-  for (const k of ['uniform', 'vest', 'dark', 'skin']) M[k].userData.flash = true;
+  for (const k of ['uniform', 'vest', 'dark', 'skin', 'webbing']) M[k].userData.flash = true;
 
   const g = new THREE.Group();
   const heavy = type.id === 'heavy';
@@ -254,11 +267,15 @@ function buildSoldierTemplate(type, textures) {
     leg.position.set(side * 0.11, 0.92, 0);
     g.add(leg);
     const lb = new PartBuilder();
-    lb.box(0.17, 0.42, 0.20, M.uniform, 0, -0.21, 0);                 // thigh
-    lb.box(0.16, 0.11, 0.07, M.dark, 0, -0.40, 0.10);                 // knee pad
-    if (heavy) lb.box(0.19, 0.20, 0.23, M.vest, 0, -0.20, 0);         // thigh armor
+    lb.rbox(0.17, 0.42, 0.20, 0.035, M.uniform, 0, -0.21, 0);         // thigh
+    lb.rbox(0.16, 0.11, 0.07, 0.02, M.dark, 0, -0.40, 0.10);          // knee pad
+    lb.box(0.165, 0.018, 0.075, M.webbing, 0, -0.37, 0.101);          // knee strap
+    lb.box(0.165, 0.018, 0.075, M.webbing, 0, -0.43, 0.101);          // knee strap
+    lb.rbox(0.05, 0.13, 0.11, 0.015, M.webbing, side * 0.095, -0.20, 0.01); // cargo pocket
+    lb.box(0.055, 0.03, 0.115, M.dark, side * 0.095, -0.14, 0.01);    // pocket flap
+    if (heavy) lb.rbox(0.19, 0.20, 0.23, 0.03, M.vest, 0, -0.20, 0);  // thigh armor
     if (side > 0) {                                                    // drop holster (right)
-      lb.box(0.07, 0.16, 0.09, M.dark, 0.11, -0.28, 0.03);
+      lb.rbox(0.07, 0.16, 0.09, 0.015, M.dark, 0.11, -0.28, 0.03);
       lb.box(0.03, 0.06, 0.04, M.gunmetal, 0.11, -0.20, 0.05);
     }
     lb.build(leg);
@@ -268,10 +285,12 @@ function buildSoldierTemplate(type, textures) {
     shin.position.set(0, -0.44, 0);
     leg.add(shin);
     const sb = new PartBuilder();
-    sb.box(0.15, 0.38, 0.17, M.uniform, 0, -0.19, 0);                 // shin
-    sb.box(0.17, 0.11, 0.28, M.dark, 0, -0.40, 0.05);                 // boot
+    sb.rbox(0.15, 0.38, 0.17, 0.03, M.uniform, 0, -0.19, 0);          // shin
+    sb.rbox(0.17, 0.11, 0.28, 0.025, M.dark, 0, -0.40, 0.05);         // boot
     sb.box(0.18, 0.035, 0.30, M.rubber, 0, -0.455, 0.05);             // sole
-    sb.box(0.16, 0.06, 0.10, M.dark, 0, -0.33, 0.09);                 // boot toe cap
+    sb.rbox(0.16, 0.06, 0.10, 0.02, M.dark, 0, -0.33, 0.09);          // boot toe cap
+    sb.box(0.10, 0.015, 0.02, M.webbing, 0, -0.365, 0.185);           // boot lace
+    sb.box(0.10, 0.015, 0.02, M.webbing, 0, -0.395, 0.19);            // boot lace
     sb.build(shin);
   }
 
@@ -280,33 +299,46 @@ function buildSoldierTemplate(type, textures) {
   torso.name = 'torso';
   g.add(torso);
   const tb = new PartBuilder();
-  tb.box(0.36, 0.16, 0.24, M.uniform, 0, 0.99, 0);                    // pelvis
-  tb.box(0.38, 0.07, 0.26, M.dark, 0, 1.07, 0);                       // belt
+  tb.rbox(0.36, 0.16, 0.24, 0.03, M.uniform, 0, 0.99, 0);             // pelvis
+  tb.rbox(0.38, 0.07, 0.26, 0.02, M.dark, 0, 1.07, 0);                // belt
   tb.box(0.06, 0.05, 0.02, M.gunmetal, 0, 1.07, 0.14);                // buckle
-  tb.box(0.42, 0.40, 0.25, M.uniform, 0, 1.29, 0);                    // torso
-  tb.box(0.46, 0.34, 0.30, M.vest, 0, 1.31, 0);                       // plate carrier
-  tb.box(0.34, 0.26, 0.05, M.vest, 0, 1.31, 0.17);                    // front plate
-  for (const px of [-0.13, 0, 0.13]) {
-    tb.box(0.10, 0.12, 0.06, M.dark, px, 1.20, 0.20);                 // mag pouches
+  tb.rbox(0.42, 0.40, 0.25, 0.04, M.uniform, 0, 1.29, 0);             // torso
+  tb.rbox(0.46, 0.34, 0.30, 0.04, M.vest, 0, 1.31, 0);                // plate carrier
+  tb.rbox(0.34, 0.26, 0.05, 0.02, M.vest, 0, 1.31, 0.17);             // front plate
+  for (let i = 0; i < 3; i++) {                                       // MOLLE rows
+    tb.box(0.30, 0.016, 0.012, M.webbing, 0, 1.225 + i * 0.06, 0.198);
   }
-  tb.box(0.16, 0.07, 0.05, M.dark, 0, 1.42, 0.19);                    // admin pouch
-  tb.box(0.07, 0.13, 0.05, M.dark, -0.18, 1.38, 0.17);                // radio
+  tb.rbox(0.05, 0.20, 0.27, 0.02, M.vest, -0.25, 1.24, 0);            // cummerbund L
+  tb.rbox(0.05, 0.20, 0.27, 0.02, M.vest, 0.25, 1.24, 0);             // cummerbund R
+  for (const px of [-0.13, 0, 0.13]) {
+    tb.rbox(0.10, 0.12, 0.06, 0.015, M.dark, px, 1.20, 0.20);         // mag pouches
+    tb.box(0.08, 0.02, 0.065, M.webbing, px, 1.245, 0.20);            // pouch flap
+  }
+  tb.rbox(0.16, 0.07, 0.05, 0.012, M.dark, 0, 1.42, 0.19);            // admin pouch
+  tb.rbox(0.07, 0.10, 0.08, 0.015, M.webbing, -0.21, 1.00, 0.05);     // belt pouch L
+  tb.rbox(0.07, 0.10, 0.08, 0.015, M.webbing, 0.21, 1.00, 0.05);      // belt pouch R
+  tb.rbox(0.13, 0.11, 0.07, 0.02, M.dark, 0.10, 0.99, -0.15);         // dump pouch
+  tb.rbox(0.07, 0.13, 0.05, 0.012, M.dark, -0.18, 1.38, 0.17);        // radio
   tb.cyl(0.007, 0.007, 0.24, 5, M.dark, -0.18, 1.56, 0.17);           // antenna
+  tb.sphere(0.013, M.rubber, -0.18, 1.685, 0.17);                     // antenna tip
   for (const side of [-1, 1]) {
-    tb.box(0.13, 0.09, 0.22, M.vest, side * 0.26, 1.47, 0);           // shoulder pads
+    tb.rbox(0.13, 0.09, 0.22, 0.025, M.vest, side * 0.26, 1.47, 0);   // shoulder pads
     tb.box(0.05, 0.26, 0.02, M.dark, side * 0.12, 1.33, 0.16);        // vest straps
   }
   if (heavy) {
-    tb.box(0.34, 0.40, 0.20, M.vest, 0, 1.28, -0.22);                 // big backpack
-    tb.box(0.19, 0.07, 0.26, M.dark, -0.28, 1.50, 0);                 // extra shoulder armor
-    tb.box(0.19, 0.07, 0.26, M.dark, 0.28, 1.50, 0);
-    tb.box(0.30, 0.10, 0.32, M.vest, 0, 1.13, 0);                     // groin plate
+    tb.rbox(0.34, 0.40, 0.20, 0.03, M.vest, 0, 1.28, -0.22);          // big backpack
+    tb.rbox(0.19, 0.07, 0.26, 0.02, M.dark, -0.28, 1.50, 0);          // extra shoulder armor
+    tb.rbox(0.19, 0.07, 0.26, 0.02, M.dark, 0.28, 1.50, 0);
+    tb.rbox(0.30, 0.10, 0.32, 0.025, M.vest, 0, 1.13, 0);             // groin plate
+    tb.rbox(0.09, 0.12, 0.06, 0.015, M.webbing, -0.20, 1.38, 0.15, 0, 0.3, 0); // chest pouch
+    tb.rbox(0.09, 0.12, 0.06, 0.015, M.webbing, 0.20, 1.38, 0.15, 0, -0.3, 0); // chest pouch
   } else if (!rusher) {
-    tb.box(0.30, 0.32, 0.15, M.vest, 0, 1.28, -0.20);                 // backpack
-    tb.box(0.24, 0.10, 0.17, M.dark, 0, 1.10, -0.21);                 // pack lower pouch
+    tb.rbox(0.30, 0.32, 0.15, 0.03, M.vest, 0, 1.28, -0.20);          // backpack
+    tb.rbox(0.24, 0.10, 0.17, 0.02, M.dark, 0, 1.10, -0.21);          // pack lower pouch
   }
   if (marksman) {
-    tb.box(0.10, 0.14, 0.06, M.dark, 0.18, 1.36, -0.17);              // spotter radio
+    tb.rbox(0.10, 0.14, 0.06, 0.015, M.dark, 0.18, 1.36, -0.17);      // spotter radio
+    tb.cyl(0.045, 0.045, 0.28, 8, M.webbing, 0, 1.47, -0.20, 0, 0, Math.PI / 2); // bedroll
   }
   tb.build(torso);
 
@@ -317,6 +349,7 @@ function buildSoldierTemplate(type, textures) {
   torso.add(head);
   const hb = new PartBuilder();
   hb.cyl(0.05, 0.06, 0.08, 8, M.skin, 0, -0.03, 0);                   // neck
+  hb.cyl(0.065, 0.075, 0.07, 8, M.uniform, 0, -0.045, 0);             // neck gaiter
   hb.box(0.19, 0.20, 0.20, M.dark, 0, 0.08, 0);                       // balaclava head
   hb.box(0.16, 0.07, 0.17, M.skin, 0, 0.015, 0.02);                   // jaw / face
   if (rusher) {
@@ -330,6 +363,8 @@ function buildSoldierTemplate(type, textures) {
   } else {
     hb.sphere(0.135, M.vest, 0, 0.17, -0.01, 1.05, 0.8, 1.1);         // helmet dome
     hb.box(0.27, 0.035, 0.29, M.dark, 0, 0.135, 0);                   // helmet band
+    hb.box(0.025, 0.03, 0.16, M.dark, -0.135, 0.115, 0);              // side rail L
+    hb.box(0.025, 0.03, 0.16, M.dark, 0.135, 0.115, 0);               // side rail R
     hb.box(0.05, 0.05, 0.04, M.dark, 0, 0.21, 0.13);                  // NVG mount
     if (heavy) hb.box(0.29, 0.05, 0.31, M.dark, 0, 0.16, 0);          // heavy helmet rim
     // light fabric identification panels on the helmet
@@ -352,8 +387,8 @@ function buildSoldierTemplate(type, textures) {
     torso.add(arm);
     const ab = new PartBuilder();
     ab.sphere(0.075, M.uniform, 0, 0, 0);                             // shoulder
-    ab.box(0.12, 0.24, 0.14, M.uniform, 0, -0.14, 0);                 // upper arm
-    ab.box(0.11, 0.07, 0.12, M.dark, 0, -0.27, -0.01);                // elbow pad
+    ab.rbox(0.12, 0.24, 0.14, 0.03, M.uniform, 0, -0.14, 0);          // upper arm
+    ab.rbox(0.11, 0.07, 0.12, 0.02, M.dark, 0, -0.27, -0.01);         // elbow pad
     if (rusher && side < 0) ab.box(0.125, 0.05, 0.145, M.accent, 0, -0.08, 0); // armband
     if (heavy) ab.box(0.14, 0.14, 0.16, M.vest, 0, -0.10, 0);         // arm armor
     // light fabric panel band on the upper arm (both sides)
@@ -367,10 +402,13 @@ function buildSoldierTemplate(type, textures) {
     fore.position.set(0, -0.30, 0);
     arm.add(fore);
     const fb = new PartBuilder();
-    fb.box(0.10, 0.22, 0.12, M.uniform, 0, -0.11, 0);                 // forearm
-    fb.box(0.11, 0.05, 0.13, M.dark, 0, -0.21, 0);                    // cuff
-    fb.box(0.09, 0.09, 0.10, M.dark, 0, -0.27, 0.01);                 // glove
+    fb.rbox(0.10, 0.22, 0.12, 0.025, M.uniform, 0, -0.11, 0);         // forearm
+    fb.rbox(0.11, 0.05, 0.13, 0.015, M.dark, 0, -0.21, 0);            // cuff
+    fb.rbox(0.09, 0.09, 0.10, 0.02, M.dark, 0, -0.27, 0.01);          // glove
     fb.box(0.08, 0.035, 0.05, M.dark, 0, -0.30, 0.06);                // fingers
+    for (let i = 0; i < 3; i++) {                                     // finger ridges
+      fb.box(0.014, 0.03, 0.02, M.rubber, -0.024 + i * 0.024, -0.30, 0.088);
+    }
     fb.box(0.07, 0.03, 0.06, M.gunmetal, 0, -0.25, 0.055);            // knuckle plate
     fb.build(fore);
   }
@@ -428,6 +466,7 @@ function instantiateSoldier(type, textures) {
       if (!matMap.has(o.material)) {
         const c = o.material.clone();
         c.userData.flash = !!o.material.userData.flash;
+        if (c.emissive) c.userData.baseEmissive = c.emissive.clone();
         // Material.copy() does not carry shader injections — restore them
         if (o.material.onBeforeCompile) {
           c.onBeforeCompile = o.material.onBeforeCompile;
@@ -611,7 +650,7 @@ export class Enemy {
       this.flashT -= dt;
       const k = Math.max(0, this.flashT / 0.18);
       for (const m of this.model.flashMats) m.emissive.setRGB(k * 0.9, k * 0.08, k * 0.04);
-      if (this.flashT <= 0) for (const m of this.model.flashMats) m.emissive.setRGB(0, 0, 0);
+      if (this.flashT <= 0) for (const m of this.model.flashMats) if (m.userData.baseEmissive) m.emissive.copy(m.userData.baseEmissive); else m.emissive.setRGB(0, 0, 0);
     }
 
     this._updatePerception(dt);
@@ -1033,7 +1072,7 @@ export class Enemy {
     this.deathDir = headshot && dir ? (dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw)) > 0 ? 1 : -1 : -1;
     // clear hit flash so corpses don't glow
     this.flashT = 0;
-    for (const m of this.model.flashMats) m.emissive.setRGB(0, 0, 0);
+    for (const m of this.model.flashMats) if (m.userData.baseEmissive) m.emissive.copy(m.userData.baseEmissive); else m.emissive.setRGB(0, 0, 0);
     for (const hb of this.model.hitboxes) hb.userData.enemy = null;
 
     // drop the weapon: hide the held gun, spawn a static one on the ground

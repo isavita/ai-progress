@@ -458,6 +458,50 @@ const PAINTERS = {
     }
   },
 
+  /**
+   * Flame tongue for burning barrels: vertical teardrop, white-hot core at
+   * the base fading through orange to a transparent wavy tip. Drawn upright
+   * so billboard sprites read as rising fire.
+   */
+  flame(ctx, size, rng) {
+    const r = rng || Math.random;
+    const cx = size / 2;
+    const baseY = size * 0.92;   // flame root near the bottom
+    const tipY = size * 0.06;    // tip near the top
+    const halfW = size * 0.24;
+    const sway = (r() - 0.5) * size * 0.12;
+    // outer tongue: teardrop with an S-curved tip
+    const tongue = (w, h, x0, y0, alpha) => {
+      const g = ctx.createLinearGradient(0, y0, 0, y0 - h);
+      g.addColorStop(0, `rgba(255,236,180,${alpha})`);
+      g.addColorStop(0.35, `rgba(255,170,60,${alpha * 0.9})`);
+      g.addColorStop(0.75, `rgba(255,110,30,${alpha * 0.45})`);
+      g.addColorStop(1, 'rgba(255,80,20,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x0 - w, y0);
+      ctx.bezierCurveTo(x0 - w * 1.15, y0 - h * 0.45, x0 - w * 0.5 + sway, y0 - h * 0.8, x0 + sway, y0 - h);
+      ctx.bezierCurveTo(x0 + w * 0.5 + sway, y0 - h * 0.8, x0 + w * 1.15, y0 - h * 0.45, x0 + w, y0);
+      ctx.quadraticCurveTo(x0, y0 + w * 0.35, x0 - w, y0);
+      ctx.closePath();
+      ctx.fill();
+    };
+    // side tongues first (behind the main body)
+    tongue(halfW * 0.45, size * 0.42, cx - halfW * 0.75, baseY - size * 0.02, 0.5);
+    tongue(halfW * 0.4, size * 0.34, cx + halfW * 0.8, baseY - size * 0.04, 0.45);
+    // main body
+    tongue(halfW, size * 0.84, cx, baseY, 0.95);
+    // white-hot core near the root
+    const core = ctx.createRadialGradient(cx, baseY - size * 0.12, 1, cx, baseY - size * 0.12, size * 0.2);
+    core.addColorStop(0, 'rgba(255,255,235,0.95)');
+    core.addColorStop(0.5, 'rgba(255,230,150,0.55)');
+    core.addColorStop(1, 'rgba(255,200,90,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY - size * 0.12, size * 0.17, size * 0.22, 0, 0, 7);
+    ctx.fill();
+  },
+
   // -- stage 6 ground decals ---------------------------------------------------
   /** Dark skid strip running vertically, soft edges, tread gaps. */
   tireMark(ctx, size, rng) {
@@ -685,10 +729,10 @@ const PAINTERS = {
 
   camo(ctx, size, rng, variant = 'green') {
     const palettes = {
-      green: ['#4a5240', '#39402f', '#5c6547', '#2c3124', '#6b7355'],
-      tan: ['#8a7a58', '#6e5f42', '#9c8d68', '#57492f', '#a89a78'],
-      gray: ['#4a4e54', '#3a3e44', '#5c6168', '#2e3238', '#6e747c'],
-      black: ['#2e3138', '#23262c', '#3c4048', '#1a1c20', '#4a4e56'],
+      green: ['#6b7358', '#565f45', '#7d8763', '#454c38', '#8a9270'],
+      tan: ['#9c8a68', '#7e6f4e', '#b0a17c', '#6a5a3e', '#c0b28e'],
+      gray: ['#5c626a', '#4a4f57', '#6e747c', '#3e434a', '#828892'],
+      black: ['#3e424a', '#33373e', '#4c505a', '#2a2d33', '#5a5f68'],
     };
     const pal = palettes[variant] || palettes.green;
     ctx.fillStyle = pal[0];
@@ -718,7 +762,7 @@ const PAINTERS = {
   },
 
   gunmetal(ctx, size, rng) {
-    ctx.fillStyle = '#3a3f46';
+    ctx.fillStyle = '#4a5058';
     ctx.fillRect(0, 0, size, size);
     // fine machining lines
     for (let i = 0; i < 300; i++) {
